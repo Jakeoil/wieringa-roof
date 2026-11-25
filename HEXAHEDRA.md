@@ -297,6 +297,36 @@ Three relations hold exactly, and they are prettier than the percentages:
 - **Pentagons are 72.3607% of all tiles** (= φ/√5), the star family 27.6393%
   (= 1/(φ√5)). Their ratio is again φ².
 
+### The classic palette
+
+Jake, 2026-11-25. The blue/yellow/orange scheme — `Pe3` yellow, `Pe1` orange,
+`Pe5` *and the whole star family* blue, which is penrose-mosaic's own and is what
+`pentagrid` draws (`view/pentagrid.ts`, `geometry/decor.ts`) — collapses the
+six-way census into three, and the collapse is clean because blue's two parts add
+to a power of φ:
+
+| color | tiles | share of all tiles | closed form |
+|---|---|---|---|
+| **blue** | `Pe5` + `St5` + `St3` + `St1` | **38.1966%** | **φ⁻²** |
+| **yellow** | `Pe3` | **23.6068%** | **φ⁻³** |
+| **orange** | `Pe1` | **38.1966%** | **φ⁻²** |
+
+so **blue : yellow : orange = φ : 1 : φ**, over a total of `2φ + 1 = φ³`. Blue is
+`φ⁻³/√5 + 1/(φ√5)`, and that is exactly φ⁻² because `φ⁻¹ + φ⁻³ = √5 φ⁻²` — the
+difference measured 0.0e0, not merely small. So **blue and orange are exactly
+equal**: the ground is as common as the orange pentagons, tile for tile, and
+yellow is 1/φ of either.
+
+**By area the same three are not powers of φ**, and the two are worth not
+confusing. With the shapes at unit edge (pentagon 1.720477, star 2.126627, boat
+1.538842, diamond 0.587785) the area shares are blue **31.6294%**, yellow
+**26.1153%**, orange **42.2554%**. Only `orange:yellow = φ` survives there,
+because those are two pentagons of one shape; everything blue touches picks up the
+pentagon-area constant. The φ : 1 : φ result is a *count*. Two more area facts
+from the same weighting: the pentagons hold **80.05%** of the area against 72.36%
+of the count, and `St5` and `St1` contribute **equal** area — 0.085757 each —
+because `φ⁻⁵/√5 · star = φ⁻⁴ · diamond`.
+
 ### Rhomb groups
 
 A pentagon emits its group and the star family emits nothing: `Pe5` → 5 thick, `Pe3` →
@@ -313,6 +343,27 @@ The average P1 tile carries **φ² = 2.618034 rhombi**.
 
 The same weighting gives thick = φ and thin = 1 — **thick : thin = φ exactly**, which
 is the check that the eigenvector is right, since that ratio was known independently.
+
+### The same census by color
+
+The rhomb side and the palette are one table, because the three groups are named
+for the three pentagons and the star family owns no rhombs: **everything blue
+emits is `Pe5`'s star group, so blue is all thick and no thin.** In units of
+1/φ⁵, where every entry is an integer or a small multiple of φ or √5:
+
+| color | group | thick | thin | total |
+|---|---|---|---|---|
+| **blue** (`Pe5`) | star | **√5** = 20.1626% | **0** | √5 = 20.1626% |
+| **yellow** (`Pe3`) | boat | **3** = 27.0510% | **1** = 9.0170% | 4 = 36.0680% |
+| **orange** (`Pe1`) | diamond | **φ** = 14.5898% | **2φ** = 29.1796% | 3φ = 43.7694% |
+| | | **φ⁴** | **φ³** | **φ⁵** |
+
+The column sums are the pretty part: thick totals `√5 + 3 + φ = φ⁴` and thin
+`1 + 2φ = φ³`, so **thick : thin = φ⁴ : φ³ = φ** falls out of the color classes
+too, and the whole table adds to φ⁵ as the group table above does. Per average P1
+tile that reads **exactly φ thick rhombi and exactly 1 thin**. And **every thin
+rhomb is yellow or orange** — a blue tile has no thin rhomb anywhere in it, which
+is the rhomb-side form of `St*` owning nothing.
 
 **A finite patch will not show these numbers.** Convergence is slow and
 boundary-dominated: `Pe5` at generation 6 has 12,161 tiles and still reads `St3` at
