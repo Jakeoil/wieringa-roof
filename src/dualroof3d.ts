@@ -60,34 +60,35 @@ const DEFAULTS = {
     radius: 6,
     roof: 0.2,
     roofIso: false,
-    roofEdges: true,
+    roofColor: 0,
+    roofEdge: 1,
     roofBalls: "none",
     ballSet: "traditional",
+    ballSize: 1,
     dual: 1,
     palette: "screen",
     sharp: 1,
-    iso: true,
+    iso: false,
     edges: true,
     sticks: "gridline",
     creases: true,
-    balls: "black",
-    /** the sections that are folded shut */
-    shut: [] as string[],
+    balls: "none",
 };
 const prefs = loadPrefs(PREFS_KEY, DEFAULTS);
 if (prefs.gamma.length !== 5 || !prefs.gamma.every(Number.isFinite)) prefs.gamma = [...DEFAULTS.gamma];
 
 const statusEl = el<HTMLElement>("status");
-const legendEl = el<HTMLElement>("legend");
 const paletteSel = el<HTMLSelectElement>("palette");
 const roofRange = el<HTMLInputElement>("roof");
 const dualRange = el<HTMLInputElement>("dual");
 const titleEl = el<HTMLElement>("patchname");
 const isoChk = el<HTMLInputElement>("iso");
 const roofIsoChk = el<HTMLInputElement>("roofiso");
-const roofEdgesChk = el<HTMLInputElement>("roofedges");
+const roofColorRange = el<HTMLInputElement>("roofcolor");
+const roofEdgeRange = el<HTMLInputElement>("roofedge");
 const roofBallsSel = el<HTMLSelectElement>("roofballs");
 const ballSetSel = el<HTMLSelectElement>("ballset");
+const ballSizeRange = el<HTMLInputElement>("ballsize");
 const sharpRange = el<HTMLInputElement>("sharp");
 const edgesChk = el<HTMLInputElement>("edges");
 const creasesChk = el<HTMLInputElement>("creases");
@@ -114,22 +115,18 @@ const colorOf = (k: DualKind): string =>
     (k === "pentagon" && dual!.terraces > 2 ? undefined : MIDDLE[k]) ??
     tileFill("groups", paletteSel.value, false, GROUP[k]!, true);
 
-const NAMES: ReadonlyArray<readonly [DualKind, string]> = [
-    ["star", "pentagon, on a star"],
-    ["boat", "rhombus, on a boat"],
-    ["diamond", "golden triangle, on a diamond"],
-    ["triangle", "equilateral triangle"],
-    ["golden", "golden triangle"],
-    ["rhombus", "rhombus"],
-    ["square", "square"],
-    ["pentagon", "pentagon"],
-    ["decagon", "decagon"],
-    ["five", "five sides, bent"],
-    ["six", "six sides, bent"],
-    ["seven", "seven sides, bent"],
-    ["eight", "eight sides, bent"],
-    ["nine", "nine sides, bent"],
-];
+/** the rhomb roof's gray */
+const GRAY = new THREE.Color(0x8d93a5);
+
+/**
+ * A rhomb's color from the two gridlines that cross in it: an equal mix of theirs, brought
+ * to the gray's own lightness, so that turning color up changes the hue and nothing else.
+ */
+function rhombColor([i, j]: readonly [number, number], level: number): THREE.Color {
+    const light = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    const mix = new THREE.Color(FIVE_COLORS[i]).lerp(new THREE.Color(FIVE_COLORS[j]), 0.5);
+    return GRAY.clone().lerp(mix.multiplyScalar(light(GRAY) / light(mix)), level);
+}
 
 // ── the patch ─────────────────────────────────────────────────────
 
@@ -296,7 +293,17 @@ const LETTER: Record<string, string> = {
     "1121212": "W", "11112112": "X", "11111212": "Y", "111111112": "Z", "1111111111": "*",
 };
 
-const POOL = 0.14;
+/**
+ * A full-size ball's radius, in rhomb edges, and its markings as shares of its diameter:
+ * the white circle and the height of the figure.
+ *
+ * A shrinking ball loses its colored belt first, while the circle and figure keep their
+ * size. Once the circle is `THIN` of the ball there is no more belt to give, and the whole
+ * ball shrinks. A figure too small to read on the screen is not drawn, nor its circle, and
+ * the ball is plain color. That is under `READABLE` pixels tall, ball by ball.
+ */
+const POOL = 0.14, SPOT = 0.54, FIGURE = 0.3, THIN = 0.8;
+const READABLE = 5.5;
 const painted = new Map<string, THREE.Texture>();
 
 /** The side of a ball that faces you: its color, and a white spot with a figure on it. */
@@ -304,7 +311,7 @@ function ballTexture(color: string, mark: string): THREE.Texture {
     const k = `${color}${mark}`;
     const had = painted.get(k);
     if (had) return had;
-    const N = 128, c = document.createElement("canvas");
+    const N = 256, c = document.createElement("canvas");
     c.width = c.height = N;
     const g = c.getContext("2d")!;
     g.fillStyle = color;
@@ -312,10 +319,13 @@ function ballTexture(color: string, mark: string): THREE.Texture {
     if (mark) {
         g.fillStyle = "#fffdf5";
         g.beginPath();
-        g.arc(N / 2, N / 2, N * 0.27, 0, 2 * Math.PI);
+        g.arc(N / 2, N / 2, (N * SPOT) / 2, 0, 2 * Math.PI);
         g.fill();
         g.fillStyle = "#171717";
-        g.font = `bold ${N * 0.42}px -apple-system, "Helvetica Neue", Arial, sans-serif`;
+        // sized by the height of its capitals, which the figures share
+        const font = (px: number) => `bold ${px}px -apple-system, "Helvetica Neue", Arial, sans-serif`;
+        g.font = font(100);
+        g.font = font((N * FIGURE * 100) / g.measureText("H").actualBoundingBoxAscent);
         g.textAlign = "center";
         // centered by its own ink: a baseline rule sits a star far too high
         const m = g.measureText(mark);
@@ -330,6 +340,8 @@ function ballTexture(color: string, mark: string): THREE.Texture {
 
 /** which way the balls are turned, shared by all of them: always toward the camera */
 const facing = { value: new THREE.Matrix3() };
+/** half the picture's height in pixels, shared the same way */
+const halfHeight = { value: 1 };
 
 /**
  * A ball at every vertex of the original roof, colored by index.
@@ -355,21 +367,33 @@ function poolBalls(d: PentaRoof, D: DualRoof): void {
         if (rack) rack.at.push(v);
         else racks.set(k, { color, mark, at: [v] });
     }
-    const m = new THREE.Matrix4();
+    const m = new THREE.Matrix4(), size = POOL * Number(ballSizeRange.value);
+    // the size of ball its markings are drawn for
+    const marked = Math.min(POOL, (size * THIN) / SPOT);
     for (const { color, mark, at } of racks.values()) {
-        const g = new THREE.IcosahedronGeometry(POOL, vids.size < 500 ? 4 : vids.size < 2500 ? 2 : 1);
+        const g = new THREE.IcosahedronGeometry(size, vids.size < 500 ? 4 : vids.size < 2500 ? 2 : 1);
         const p = g.getAttribute("position"), uv = g.getAttribute("uv");
-        for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / POOL / 2 + 0.5, p.getY(i) / POOL / 2 + 0.5);
+        for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / marked / 2 + 0.5, p.getY(i) / marked / 2 + 0.5);
         const mat = new THREE.MeshStandardMaterial({ map: ballTexture(color, mark), roughness: 0.22, metalness: 0 });
         mat.onBeforeCompile = (s) => {
             s.uniforms.facing = facing;
-            s.vertexShader = "uniform mat3 facing;\n" + s.vertexShader
+            s.uniforms.halfHeight = halfHeight;
+            s.uniforms.figure = { value: 2 * marked * FIGURE };
+            s.uniforms.belt = { value: new THREE.Color(color) };
+            s.fragmentShader = "uniform vec3 belt;\nvarying float legible;\n" + s.fragmentShader
+                .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb = mix(belt, diffuseColor.rgb, legible);");
+            s.vertexShader = "uniform mat3 facing;\nuniform float halfHeight, figure;\nvarying float legible;\n" + s.vertexShader
                 .replace("#include <beginnormal_vertex>", "vec3 objectNormal = facing * normal;")
-                .replace("#include <begin_vertex>", "vec3 transformed = facing * position;");
+                .replace("#include <begin_vertex>", `vec3 transformed = facing * position;
+                    float away = (projectionMatrix * modelViewMatrix * instanceMatrix[3]).w;
+                    legible = step(${READABLE.toFixed(2)}, figure * projectionMatrix[1][1] * halfHeight / away);`);
         };
         const mesh = new THREE.InstancedMesh(g, mat, at.length);
         at.forEach((v, i) => mesh.setMatrixAt(i, m.makeTranslation(...d.point(v))));
-        mesh.onBeforeRender = (_r, _s, camera) => { facing.value.setFromMatrix4(camera.matrixWorld); };
+        mesh.onBeforeRender = (r, _s, camera) => {
+            facing.value.setFromMatrix4(camera.matrixWorld);
+            halfHeight.value = r.domElement.clientHeight / 2;
+        };
         rv.add(mesh);
     }
 }
@@ -425,7 +449,43 @@ function frameOf(D: DualRoof): void {
     }
 }
 
+/** What each folded section is showing, beside its name, or that it shows nothing. */
+function summarize(): void {
+    const pct = (r: HTMLInputElement) => `${Math.round(Number(r.value) * 100)}%`;
+    const opaque = (r: HTMLInputElement) => (Number(r.value) === 1 ? "solid" : `${pct(r)} opaque`);
+    const chosen = (sel: HTMLSelectElement) => sel.selectedOptions[0]?.text ?? "";
+    const say = (id: string, parts: Array<string | false>) => {
+        el<HTMLElement>(id).textContent = parts.filter(Boolean).join(" · ") || "off";
+    };
+    const sharp = Number(sharpRange.value), heavy = Number(roofEdgeRange.value);
+    const roofOn = Number(roofRange.value) > 0, dualOn = Number(dualRange.value) > 0;
+    say("n-roof-faces", [
+        roofOn && opaque(roofRange),
+        roofOn && (Number(roofColorRange.value) ? `${pct(roofColorRange)} color` : "gray"),
+        roofIsoChk.checked && "isoglosses",
+    ]);
+    say("n-roof-edges", [heavy === 1 ? "hairline" : heavy > 1 && `${heavy} pixels`]);
+    say("n-roof-vertices", roofBallsSel.value === "none" ? [] : [
+        `${chosen(roofBallsSel)} balls`, chosen(ballSetSel),
+        Number(ballSizeRange.value) < 1 && `${pct(ballSizeRange)} size`,
+    ]);
+    say("n-dual-faces", [
+        dualOn && opaque(dualRange),
+        dualOn && (sharp === 1 ? "creased" : sharp === 0 ? "soap film" : `${pct(sharpRange)} creased`),
+        dualOn && paletteSel.value !== DEFAULTS.palette && chosen(paletteSel),
+        isoChk.checked && "isoglosses",
+    ]);
+    say("n-dual-edges", [
+        sticksSel.value !== "none" && `${chosen(sticksSel)} sticks`,
+        edgesChk.checked && "outline",
+        // a soap film has no creases to draw
+        creasesChk.checked && sharp > 0 && "creases",
+    ]);
+    say("n-dual-vertices", [ballsSel.value !== "none" && `${chosen(ballsSel)} balls`]);
+}
+
 function draw(): void {
+    summarize();
     rv.clear();
     if (!roof || !dual) return;
 
@@ -501,18 +561,25 @@ function draw(): void {
         const g = new LineSegmentsGeometry();
         g.setPositions(folds);
         rv.add(new LineSegments2(g, new LineMaterial({
-            color: 0xffffff, linewidth: 2, transparent: sharp < 1, opacity: sharp,
+            color: 0x3a3d44, linewidth: 2, transparent: sharp < 1, opacity: sharp,
         })));
     }
     poolBalls(roof, dual);
 
     if (roofAlpha > 0) {
         const g = new THREE.BufferGeometry();
-        g.setAttribute("position", new THREE.Float32BufferAttribute(surfacePositions(roof).pos, 3));
+        const at = surfacePositions(roof).pos, per = at.length / 3 / roof.faces.length;
+        g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+        const level = Number(roofColorRange.value), hue: number[] = [];
+        for (const f of roof.faces) {
+            const c = rhombColor(f.pair, level);
+            for (let i = 0; i < per; i++) hue.push(c.r, c.g, c.b);
+        }
+        g.setAttribute("color", new THREE.Float32BufferAttribute(hue, 3));
         g.translate(-roof.offset[0], -roof.offset[1], -roof.offset[2]);
         g.computeVertexNormals();
         const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
-            color: 0x8d93a5, roughness: 0.7, metalness: 0, flatShading: true,
+            color: 0xffffff, vertexColors: true, roughness: 0.7, metalness: 0, flatShading: true,
             side: THREE.DoubleSide,
             transparent: roofAlpha < 1, opacity: roofAlpha, depthWrite: roofAlpha === 1,
             polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
@@ -520,7 +587,8 @@ function draw(): void {
         mesh.renderOrder = 1;
         rv.add(mesh);
     }
-    if (roofEdgesChk.checked) {
+    const heavy = Number(roofEdgeRange.value);
+    if (heavy > 0) {
         const seen = new Set<string>(), pos: number[] = [];
         for (const f of roof.faces) for (let i = 0; i < 4; i++) {
             const a = f.vids[i], b = f.vids[(i + 1) % 4], k = a < b ? `${a}|${b}` : `${b}|${a}`;
@@ -528,11 +596,18 @@ function draw(): void {
             seen.add(k);
             pos.push(...roof.point(a), ...roof.point(b));
         }
-        const lg = new THREE.BufferGeometry();
-        lg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-        const net = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({
-            color: 0x5b6172, transparent: true, opacity: Math.min(1, 0.3 + roofAlpha * 0.7),
-        }));
+        // The first step is a hairline as faint as the faces allow. From there the slider is
+        // the width in pixels, and the line firms up as it widens.
+        const faint = 0.3 + roofAlpha * 0.7;
+        let net: THREE.Object3D = loose(pos, 0x5b6172, faint);
+        if (heavy > 1) {
+            const lg = new LineSegmentsGeometry();
+            lg.setPositions(pos);
+            net = new LineSegments2(lg, new LineMaterial({
+                color: 0x5b6172, linewidth: heavy, transparent: true,
+                opacity: faint + (1 - faint) * (heavy - 1) / (Number(roofEdgeRange.max) - 1),
+            }));
+        }
         net.renderOrder = 2;
         rv.add(net);
     }
@@ -545,18 +620,7 @@ function draw(): void {
 }
 
 function report(): void {
-    legendEl.textContent = "";
     if (!roof || !dual) { statusEl.textContent = held; return; }
-    const count = new Map<DualKind, number>();
-    for (const f of dual.faces) count.set(f.kind, (count.get(f.kind) ?? 0) + 1);
-    for (const [k, name] of NAMES) {
-        if (!count.has(k)) continue;
-        const item = document.createElement("span");
-        const chip = document.createElement("i");
-        chip.style.background = colorOf(k);
-        item.append(chip, `${name} · ${count.get(k)}`);
-        legendEl.appendChild(item);
-    }
     const g = shown.map((v) => String(Number(v.toFixed(4)))).join(", ");
     statusEl.textContent =
         (held ? `Holding the last patch: ${held}. ` : "") +
@@ -590,6 +654,39 @@ function soon(): void {
 }
 
 // ── the reticulum ─────────────────────────────────────────────────
+
+/**
+ * The wheel turns whatever control the pointer is on: up for more, or for the choice above.
+ *
+ * A wheel that is already scrolling the panel goes on scrolling it when a control passes
+ * under the pointer, or reading down the list would change the settings on the way.
+ */
+function wheelable(panel: HTMLElement): void {
+    let scrolled = -Infinity, turned = 0, last: Element | null = null;
+    panel.addEventListener("scroll", () => { scrolled = performance.now(); });
+    panel.addEventListener("wheel", (e) => {
+        // a slider's track is thin, so its whole row will do
+        const on = e.target as Element;
+        const at = on.closest<HTMLSelectElement>("select")
+            ?? on.closest("label")?.querySelector<HTMLInputElement>("input[type=range], input[type=number]");
+        if (!at || e.ctrlKey || !e.deltaY || performance.now() - scrolled < 250) return;
+        e.preventDefault();
+        // one step for a notch of a mouse, and one for each stretch of a trackpad's glide
+        if (at !== last || turned * e.deltaY < 0) turned = 0;
+        last = at;
+        turned += e.deltaMode ? Math.sign(e.deltaY) * 40 : e.deltaY;
+        if (Math.abs(turned) < 40) return;
+        const up = turned < 0, was = at.value;
+        turned = 0;
+        if (at instanceof HTMLSelectElement) {
+            at.selectedIndex = Math.min(at.options.length - 1, Math.max(0, at.selectedIndex + (up ? -1 : 1)));
+        } else if (up) at.stepUp();
+        else at.stepDown();
+        if (at.value === was) return;
+        at.dispatchEvent(new Event("input"));
+        at.dispatchEvent(new Event("change"));
+    }, { passive: false });
+}
 
 function setRadius(v: number): void {
     const want = Math.min(MAX_RADIUS, Math.max(MIN_RADIUS, Math.round(v) || DEFAULTS.radius));
@@ -636,12 +733,13 @@ for (const [host, list] of [["patches", PATCHES], ["anti", ANTI]] as const) for 
 // ── controls ──────────────────────────────────────────────────────
 
 prefs.palette = paletteOptions(paletteSel, "groups", prefs.palette);
-for (const [range, v] of [[roofRange, prefs.roof], [dualRange, prefs.dual], [sharpRange, prefs.sharp]] as const) {
+for (const [range, v] of [[roofRange, prefs.roof], [dualRange, prefs.dual], [sharpRange, prefs.sharp], [ballSizeRange, prefs.ballSize],
+    [roofColorRange, prefs.roofColor], [roofEdgeRange, prefs.roofEdge]] as const) {
     range.value = String(v);
     range.addEventListener("input", draw);
 }
 for (const [chk, v] of [
-    [roofIsoChk, prefs.roofIso], [roofEdgesChk, prefs.roofEdges],
+    [roofIsoChk, prefs.roofIso],
     [isoChk, prefs.iso], [edgesChk, prefs.edges], [creasesChk, prefs.creases],
 ] as const) {
     chk.checked = v;
@@ -657,12 +755,8 @@ for (const [sel, v, home] of [
 }
 radiusBox.value = String(radius);
 radiusBox.addEventListener("change", () => setRadius(Number(radiusBox.value)));
-paletteSel.addEventListener("change", () => { draw(); report(); });
-
-const sections = Array.from(document.querySelectorAll<HTMLDetailsElement>("#controls details[id]"));
-for (const s of sections) s.open = !prefs.shut.includes(s.id);
-// a phone has no room for the controls and the picture at once
-if (window.innerWidth < 700) for (const s of sections) s.open = false;
+paletteSel.addEventListener("change", draw);
+wheelable(document.getElementById("controls")!);
 
 function persist(): void {
     savePrefs(PREFS_KEY, {
@@ -671,9 +765,11 @@ function persist(): void {
         radius,
         roof: Number(roofRange.value),
         roofIso: roofIsoChk.checked,
-        roofEdges: roofEdgesChk.checked,
+        roofColor: Number(roofColorRange.value),
+        roofEdge: Number(roofEdgeRange.value),
         roofBalls: roofBallsSel.value,
         ballSet: ballSetSel.value,
+        ballSize: Number(ballSizeRange.value),
         dual: Number(dualRange.value),
         palette: paletteSel.value,
         sharp: Number(sharpRange.value),
@@ -682,7 +778,6 @@ function persist(): void {
         sticks: sticksSel.value,
         creases: creasesChk.checked,
         balls: ballsSel.value,
-        shut: sections.filter((s) => !s.open).map((s) => s.id),
     });
 }
 window.addEventListener("beforeunload", persist);

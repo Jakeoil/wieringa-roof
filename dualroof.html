@@ -26,7 +26,7 @@
     }
     #controls summary { cursor: pointer; user-select: none; -webkit-user-select: none; list-style: none; }
     #controls summary::-webkit-details-marker { display: none; }
-    #controls summary::before { content: "▸"; display: inline-block; width: 14px; color: var(--ink-faint); }
+    #controls summary::before { content: "▸"; display: inline-block; text-indent: 0; width: 14px; color: var(--ink-faint); }
     #controls details[open] > summary::before { content: "▾"; }
     #controls > details + details { border-top: 1px solid var(--rule); }
     #controls > details > summary { padding: 9px 12px; font-weight: 600; }
@@ -34,7 +34,9 @@
     #controls .drop > summary { margin: 10px 12px; padding: 7px 10px; border: 1px solid #bbb; border-radius: 6px; background: var(--panel); }
     #controls .drop > summary span { font-weight: 400; color: var(--ink-soft); }
     #controls .sub { border-left: 2px solid var(--rule); padding-left: 10px; margin-top: 6px; }
-    #controls .sub > summary { padding: 2px 0; color: var(--ink-soft); }
+    #controls .sub > summary { padding: 2px 0 2px 14px; text-indent: -14px; }
+    #controls .sub > summary span { margin-left: 4px; font-size: 12px; color: var(--ink-soft); }
+    #controls .sub[open] > summary span { display: none; }
     #controls label, #controls .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
     #controls label > :last-child:not(:first-child):not(input[type=checkbox]) { margin-left: auto; }
     #controls label:has(> input[type=checkbox]) { gap: 6px; }
@@ -46,8 +48,6 @@
     #controls .row { flex-wrap: wrap; gap: 6px; }
     #controls .cap { font-size: 12px; color: var(--ink-soft); width: 100%; }
 
-    #legend { display: flex; flex-direction: column; gap: 3px; margin: 8px 0 0; font-size: 12px; color: var(--ink-soft); }
-    #legend i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border: 1px solid #0003; border-radius: 2px; vertical-align: -1px; }
     #foot { position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; gap: 14px; align-items: baseline; pointer-events: none; }
     #foot a { pointer-events: auto; white-space: nowrap; font-size: 13px; }
     #status { flex: 1; line-height: 1.4; background: #f4f4f7cc; }
@@ -91,50 +91,51 @@
             </div>
         </details>
 
-        <details id="s-roof">
+        <details id="s-roof" open>
             <summary>Rhomb roof</summary>
             <div>
                 <details class="sub" id="s-roof-faces">
-                    <summary>Faces</summary>
+                    <summary>Faces <span id="n-roof-faces"></span></summary>
                     <label>Opacity <input type="range" id="roof" min="0" max="1" step="0.05"></label>
+                    <label title="From gray to a mix of the two gridline colors that cross in each rhomb">Color <input type="range" id="roofcolor" min="0" max="1" step="0.05"></label>
                     <label><input type="checkbox" id="roofiso"> isoglosses</label>
                 </details>
                 <details class="sub" id="s-roof-edges">
-                    <summary>Edges</summary>
-                    <label><input type="checkbox" id="roofedges"> outline</label>
+                    <summary>Edges <span id="n-roof-edges"></span></summary>
+                    <label title="None at the left, then from a hairline to heavy">Weight <input type="range" id="roofedge" min="0" max="8" step="1"></label>
                 </details>
                 <details class="sub" id="s-roof-vertices">
-                    <summary>Vertices</summary>
+                    <summary>Vertices <span id="n-roof-vertices"></span></summary>
                     <label title="Colored by index. Numbered shows the index, lettered the vertex star">Balls <select id="roofballs">
                         <option value="none">none</option><option value="colored">colored</option>
                         <option value="numbered">numbered</option><option value="lettered">lettered</option></select></label>
                     <label>Set <select id="ballset">
                         <option value="traditional">Traditional</option><option value="procup">Pro-Cup TV</option>
                         <option value="black">Tournament Black</option></select></label>
+                    <label title="Takes off the colored belt first. A figure too small to read is left off, until you zoom in">Size <input type="range" id="ballsize" min="0.2" max="1" step="0.05"></label>
                 </details>
             </div>
         </details>
 
-        <details id="s-dual">
+        <details id="s-dual" open>
             <summary>Dual roof</summary>
             <div>
                 <details class="sub" id="s-dual-faces">
-                    <summary>Faces</summary>
+                    <summary>Faces <span id="n-dual-faces"></span></summary>
                     <label>Opacity <input type="range" id="dual" min="0" max="1" step="0.05"></label>
                     <label class="ends" title="Creased folds each bent face into flat panels. A soap film is the surface of least area on the same outline">film <input type="range" id="sharp" min="0" max="1" step="0.05"> creased</label>
                     <label><input type="checkbox" id="iso"> isoglosses</label>
                     <label>Palette <select id="palette"></select></label>
-                    <div id="legend"></div>
                 </details>
                 <details class="sub" id="s-dual-edges">
-                    <summary>Edges</summary>
+                    <summary>Edges <span id="n-dual-edges"></span></summary>
                     <label title="Along the dual roof's edges, each a piece of one gridline">Sticks <select id="sticks">
                         <option value="none">none</option><option value="gridline">gridline</option><option value="black">black</option></select></label>
                     <label><input type="checkbox" id="edges"> outline</label>
                     <label title="Dash dot dot is a mountain, dashed is a valley, seen from above"><input type="checkbox" id="creases"> creases</label>
                 </details>
                 <details class="sub" id="s-dual-vertices">
-                    <summary>Vertices</summary>
+                    <summary>Vertices <span id="n-dual-vertices"></span></summary>
                     <label title="At the dual roof's corners, which are the crossings of the grid">Balls <select id="balls">
                         <option value="none">none</option><option value="black">black</option><option value="metal">metal</option></select></label>
                 </details>
@@ -170,7 +171,7 @@
 </p>
 <p>
     About a third of the faces do not lie flat. They are the green ones, with five, six or
-    seven sides. <strong>Creased</strong>, each folds along the white lines into two or three
+    seven sides. <strong>Creased</strong>, each folds along the dark broken lines into two or three
     flat panels, all of them trapezoids and triangles. The lines are origami's: dash dot dot
     is a <strong>mountain</strong>, dashed is a <strong>valley</strong>, seen from above.
     Slide from creased to film and the creases melt until each is a <strong>soap film</strong>, the surface

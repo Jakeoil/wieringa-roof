@@ -184,7 +184,9 @@ Painting them black was a mistake of material, not of lighting.
 faces: none, colored, numbered with the index, or lettered with the vertex star. Colors are
 pool balls by index, in three sets from Jake: Traditional, Pro-Cup TV, Tournament Black.
 Letters are pentagrid's `VE_CODE`, copied here until its `lib/` publishes them. Every ball
-keeps its figure toward the camera. A rim vertex has no whole star and so no letter.
+keeps its figure toward the camera.
+The size slider takes off belt first, then shrinks the whole ball. A figure under 5.5
+pixels tall is left off, circle and all, and the ball is plain color until you zoom in. A rim vertex has no whole star and so no letter.
 
 ## Folds and isoglosses — **done** (2026-12-29)
 
