@@ -27,6 +27,8 @@ export interface DualFace {
     /** the roof vertex this face stands for */
     vid: number;
     kind: DualKind;
+    /** the rhomb angles round the vertex in units of 36°, read from the least */
+    star: string;
     /** corners in order, counter-clockwise from above, as positions in `RoofData.faces` */
     corners: number[];
     /** true for the kinds that lie in a plane as they stand */
@@ -216,7 +218,7 @@ export function dualRoof(d: RoofData): DualRoof {
         const mirrored = (order[0] + 1) % n !== order[1];
         const panels = p.map((q) => (mirrored ? [...q].reverse() : q).map((i) => order[i]));
         const flat = panels.length === 1;
-        faces.push({ vid, kind, corners, flat, panels, key, order });
+        faces.push({ vid, kind, star: code, corners, flat, panels, key, order });
 
         for (let i = 0; i < n; i++) {
             const a = corners[i], b = corners[(i + 1) % n];

@@ -10,6 +10,7 @@ import { pentaPatch } from "../dist/pentapatch.js";
 import { buildRoof } from "../dist/roofgeom.js";
 import { dualRoof } from "../dist/dualroof.js";
 import { solveFilm } from "../dist/film.js";
+import { contours, dashes, MOUNTAIN, VALLEY } from "../dist/contour.js";
 import * as G from "../dist/geometry.js";
 
 let bad = 0;
@@ -165,6 +166,24 @@ for (let i = 0; i < 12; i++) check(`random ${i}`, pentaPatch({ gamma: Array.from
     }
     for (const [k, [kind, F]] of films) {
         if (!(F.filmArea < F.creasedArea - 1e-6)) fail(`${k}: the film saves nothing`);
+        // each fold is where two panels meet, and its direction is the sign of the bend:
+        // lift the middle of a mountain's ends and it is above the panels either side
+        const panels = F.creases.length + 1;
+        if (panels < 2) fail(`${k}: bent with no crease`);
+        for (const { run, mountain } of F.creases) {
+            const m = run[run.length >> 1], [ax, ay] = F.xy[run[0]], [bx, by] = F.xy[run[run.length - 1]];
+            const near = F.xy.map((p, i) => [Math.hypot(p[0] - F.xy[m][0], p[1] - F.xy[m][1]), i, (bx - ax) * (p[1] - ay) - (by - ay) * (p[0] - ax)]).filter((q) => q[0] > 1e-9 && q[0] < 0.35);
+            const slope = (s) => { const q = near.filter((x) => x[2] * s > 1e-6).sort((x, y) => x[0] - y[0])[0]; const t = ((F.xy[q[1]][0] - ax) * (bx - ax) + (F.xy[q[1]][1] - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2); const on = F.creased[run[0]] + t * (F.creased[run[run.length - 1]] - F.creased[run[0]]); return (F.creased[q[1]] - on) / (Math.abs(q[2]) / Math.hypot(bx - ax, by - ay)); };
+            const bend = slope(1) + slope(-1);
+            if ((bend < 0) !== mountain) fail(`${k}: a crease called ${mountain ? "mountain" : "valley"} bends ${bend.toFixed(3)}`);
+        }
+        // isoglosses: at the right heights, and on the film they really curve
+        const q = 1 / Math.sqrt(5) / 4, low = Math.min(...F.creased);
+        for (const z of [F.creased, F.film]) {
+            const c = contours(F.xy.map((p, i) => [...p, z[i]]), F.tris, low, q);
+            if (!c.length || c.length % 6) fail(`${k}: ${c.length} contour numbers`);
+            for (let i = 2; i < c.length; i += 3) { const h = (c[i] - low) / q; if (Math.abs(h - Math.round(h)) > 1e-4) fail(`${k}: a contour at ${h}`); }
+        }
         const twoD = areaXY(F.corners);
         if (F.filmArea < Math.abs(twoD)) fail(`${k}: less area than its own shadow`);
         console.log(`${k.padEnd(30)} ${kind.padEnd(6)} ${F.creasedArea.toFixed(4)}  ${F.filmArea.toFixed(4)}  ${(100 * (1 - F.filmArea / F.creasedArea)).toFixed(1)}%`);
@@ -186,6 +205,16 @@ const t0 = performance.now();
 const d = pentaPatch({ gamma: GAMMAS.sun, radius: 30 }), t1 = performance.now();
 dualRoof(d);
 console.log(`\nradius 30: patch ${(t1 - t0).toFixed(0)} ms, dual ${(performance.now() - t1).toFixed(0)} ms`);
+
+// dashes: what is drawn is the pattern's own share of the line, and it reads the same from
+// either end
+for (const [name, p] of [["mountain", MOUNTAIN], ["valley", VALLEY]]) {
+    const total = p.reduce((a, b) => a + b), ink = p.filter((_, i) => i % 2 === 0).reduce((a, b) => a + b);
+    const long = total * 0.02 * 10, seg = dashes([[0, 0, 0], [long / 3, 0, 0], [long, 0, 0]], p, 0.02);
+    let on = 0;
+    for (let i = 0; i < seg.length; i += 6) on += seg[i + 3] - seg[i];
+    if (Math.abs(on / long - ink / total) > 1e-6) fail(`${name}: ${on / long} drawn, expected ${ink / total}`);
+}
 
 console.log(bad ? `\n${bad} problem${bad === 1 ? "" : "s"}` : "\nall checks passed");
 process.exit(bad ? 1 : 0);

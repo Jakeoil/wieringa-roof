@@ -12,35 +12,51 @@
 <style>
     /* the three tokens the reticulum wants and site.css does not have */
     :root { --hover: #eee; --singular: #c2185b; --singular-bed: #f6e3ec; }
-    .bar {
-        display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap;
-        background: var(--panel); border: 1px solid var(--rule);
-        border-radius: 8px; padding: 12px 14px; margin: 18px 0 10px;
-    }
-    .bar label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink-soft); }
-    .bar select { font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid #ccc; border-radius: 4px; background: #fff; color: var(--ink); }
-    .bar input[type=range] { width: 150px; }
-    .bar .checks { display: flex; gap: 12px; align-items: center; }
-    .bar .checks label { flex-direction: row; align-items: center; gap: 5px; font-size: 13px; color: var(--ink); }
-    #view {
-        width: 100%; height: min(70vh, 620px);
-        border: 1px solid var(--rule); border-radius: 8px; overflow: hidden;
-        background: #f4f4f7;
-    }
+    /* The first screenful is the menu and the picture, with nothing else on it. */
+    #screen { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+    #stage { position: relative; flex: 1; min-height: 0; background: #f4f4f7; }
+    #view { position: absolute; inset: 0; }
     #view canvas { display: block; width: 100%; height: 100%; cursor: grab; }
     #view canvas:active { cursor: grabbing; }
-    #status { display: block; margin: 10px 0 0; line-height: 1.5; }
-    .bar input[type=number] { width: 64px; font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid #ccc; border-radius: 4px; }
-    .bar .cap { font-size: 12px; color: var(--ink-soft); }
-    .bar .ends { display: inline-flex; align-items: center; gap: 6px; }
-    .bar .ends input[type=range] { width: 90px; }
-    #status.held { color: #a5381f; }
-    #legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; font-size: 13px; color: var(--ink-soft); }
+
+    #controls {
+        position: absolute; left: 12px; top: 12px; width: 264px; max-height: calc(100% - 64px);
+        overflow-y: auto; font-size: 13px;
+        background: #ffffffec; border: 1px solid var(--rule); border-radius: 8px;
+    }
+    #controls summary { cursor: pointer; user-select: none; -webkit-user-select: none; list-style: none; }
+    #controls summary::-webkit-details-marker { display: none; }
+    #controls summary::before { content: "▸"; display: inline-block; width: 14px; color: var(--ink-faint); }
+    #controls details[open] > summary::before { content: "▾"; }
+    #controls > details + details { border-top: 1px solid var(--rule); }
+    #controls > details > summary { padding: 9px 12px; font-weight: 600; }
+    #controls > details > div { padding: 0 12px 10px; }
+    #controls .drop > summary { margin: 10px 12px; padding: 7px 10px; border: 1px solid #bbb; border-radius: 6px; background: var(--panel); }
+    #controls .drop > summary span { font-weight: 400; color: var(--ink-soft); }
+    #controls .sub { border-left: 2px solid var(--rule); padding-left: 10px; margin-top: 6px; }
+    #controls .sub > summary { padding: 2px 0; color: var(--ink-soft); }
+    #controls label, #controls .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+    #controls label > :last-child:not(:first-child):not(input[type=checkbox]) { margin-left: auto; }
+    #controls label:has(> input[type=checkbox]) { gap: 6px; }
+    #controls input[type=range] { width: 120px; }
+    #controls .ends input[type=range] { width: 100%; min-width: 0; flex: 1; margin: 0; }
+    #controls .ends > :last-child { margin-left: 0; }
+    #controls select, #controls input[type=number] { font: inherit; padding: 3px 6px; border: 1px solid #ccc; border-radius: 4px; background: #fff; color: var(--ink); }
+    #controls input[type=number] { width: 60px; }
+    #controls .row { flex-wrap: wrap; gap: 6px; }
+    #controls .cap { font-size: 12px; color: var(--ink-soft); width: 100%; }
+
+    #legend { display: flex; flex-direction: column; gap: 3px; margin: 8px 0 0; font-size: 12px; color: var(--ink-soft); }
     #legend i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border: 1px solid #0003; border-radius: 2px; vertical-align: -1px; }
+    #foot { position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; gap: 14px; align-items: baseline; pointer-events: none; }
+    #foot a { pointer-events: auto; white-space: nowrap; font-size: 13px; }
+    #status { flex: 1; line-height: 1.4; background: #f4f4f7cc; }
+    #status.held { color: #a5381f; }
 </style>
 </head>
 <body>
 
+<div id="screen">
 <nav>
     <span class="brand">Wieringa Roof</span>
     <a href="./index.html" draggable="false">Home</a>
@@ -61,7 +77,77 @@
     <a href="./unfold.html#sheets" draggable="false">Sheets</a>
 </nav>
 
-<div class="wrap">
+<div id="stage">
+    <div id="view"></div>
+
+    <div id="controls">
+        <details class="drop" id="s-patch">
+            <summary>Patch <span id="patchname"></span></summary>
+            <div>
+                <div class="row" id="patches"></div>
+                <div class="row" id="anti"><span class="cap">Anti-Penrose</span></div>
+                <label>Radius <input type="number" id="radius" min="1" max="40" step="1"></label>
+                <div class="row" id="reticulum-buttons"></div>
+            </div>
+        </details>
+
+        <details id="s-roof">
+            <summary>Rhomb roof</summary>
+            <div>
+                <details class="sub" id="s-roof-faces">
+                    <summary>Faces</summary>
+                    <label>Opacity <input type="range" id="roof" min="0" max="1" step="0.05"></label>
+                    <label><input type="checkbox" id="roofiso"> isoglosses</label>
+                </details>
+                <details class="sub" id="s-roof-edges">
+                    <summary>Edges</summary>
+                    <label><input type="checkbox" id="roofedges"> outline</label>
+                </details>
+                <details class="sub" id="s-roof-vertices">
+                    <summary>Vertices</summary>
+                    <label title="Colored by index. Numbered shows the index, lettered the vertex star">Balls <select id="roofballs">
+                        <option value="none">none</option><option value="colored">colored</option>
+                        <option value="numbered">numbered</option><option value="lettered">lettered</option></select></label>
+                    <label>Set <select id="ballset">
+                        <option value="traditional">Traditional</option><option value="procup">Pro-Cup TV</option>
+                        <option value="black">Tournament Black</option></select></label>
+                </details>
+            </div>
+        </details>
+
+        <details id="s-dual">
+            <summary>Dual roof</summary>
+            <div>
+                <details class="sub" id="s-dual-faces">
+                    <summary>Faces</summary>
+                    <label>Opacity <input type="range" id="dual" min="0" max="1" step="0.05"></label>
+                    <label class="ends" title="Creased folds each bent face into flat panels. A soap film is the surface of least area on the same outline">film <input type="range" id="sharp" min="0" max="1" step="0.05"> creased</label>
+                    <label><input type="checkbox" id="iso"> isoglosses</label>
+                    <label>Palette <select id="palette"></select></label>
+                    <div id="legend"></div>
+                </details>
+                <details class="sub" id="s-dual-edges">
+                    <summary>Edges</summary>
+                    <label title="Along the dual roof's edges, each a piece of one gridline">Sticks <select id="sticks">
+                        <option value="none">none</option><option value="gridline">gridline</option><option value="black">black</option></select></label>
+                    <label><input type="checkbox" id="edges"> outline</label>
+                    <label title="Dash dot dot is a mountain, dashed is a valley, seen from above"><input type="checkbox" id="creases"> creases</label>
+                </details>
+                <details class="sub" id="s-dual-vertices">
+                    <summary>Vertices</summary>
+                    <label title="At the dual roof's corners, which are the crossings of the grid">Balls <select id="balls">
+                        <option value="none">none</option><option value="black">black</option><option value="metal">metal</option></select></label>
+                </details>
+                <div class="row"><button id="reset" title="Forget saved settings and start again from the defaults">Reset</button></div>
+            </div>
+        </details>
+    </div>
+
+    <div id="foot"><span class="info" id="status"></span><a href="#about" draggable="false">About this page</a></div>
+</div>
+</div>
+
+<div class="wrap" id="about">
 
 <h1>Dual Roof</h1>
 <p class="lede">
@@ -69,32 +155,6 @@
     becomes a face, every rhomb becomes a corner, and a new roof stands inside the old one.
     Drag to orbit, scroll to zoom.
 </p>
-
-<div class="bar">
-    <span class="checks" id="patches"></span>
-    <span class="checks" id="anti"><span class="cap">Anti-Penrose</span></span>
-    <label>Radius <input type="number" id="radius" min="6" max="40" step="1"></label>
-    <span class="checks" id="reticulum-buttons"></span>
-</div>
-<div class="bar">
-    <label>Dual roof <input type="range" id="dual" min="0" max="1" step="0.05"></label>
-    <label>Original roof <input type="range" id="roof" min="0" max="1" step="0.05"></label>
-    <label title="1 creases the bent faces into flat panels, 0 lets each settle into the surface of least area">Bent faces <span class="ends">soap film <input type="range" id="sharp" min="0" max="1" step="0.05"> creased</span></label>
-    <label title="At the dual roof's corners, which are the crossings of the grid">Balls <select id="balls">
-        <option value="none">none</option><option value="black">black</option></select></label>
-    <label title="Along the dual roof's edges, each a piece of one gridline">Sticks <select id="sticks">
-        <option value="none">none</option><option value="gridline">gridline</option><option value="black">black</option></select></label>
-    <label>Palette <select id="palette"></select></label>
-    <span class="checks">
-        <label><input type="checkbox" id="edges"> edges</label>
-        <label><input type="checkbox" id="creases"> creases</label>
-        <button id="reset" title="Forget saved settings and start again from the defaults">Reset</button>
-    </span>
-</div>
-
-<div id="view"></div>
-<div id="legend"></div>
-<span class="info" id="status"></span>
 
 <h2>What you are looking at <span class="mono" id="buildtag" style="font-weight:400;font-size:13px;color:#888"></span></h2>
 <p>
@@ -111,9 +171,14 @@
 <p>
     About a third of the faces do not lie flat. They are the green ones, with five, six or
     seven sides. <strong>Creased</strong>, each folds along the white lines into two or three
-    flat panels, all of them trapezoids and triangles. Slide <strong>Bent faces</strong> the
-    other way and the creases melt until each is a <strong>soap film</strong>, the surface
+    flat panels, all of them trapezoids and triangles. The lines are origami's: dash dot dot
+    is a <strong>mountain</strong>, dashed is a <strong>valley</strong>, seen from above.
+    Slide from creased to film and the creases melt until each is a <strong>soap film</strong>, the surface
     of least area that spans its outline.
+</p>
+<p>
+    The <strong>isoglosses</strong> are level lines, four steps from one terrace to the
+    next. They run straight across a flat slope and curve across a soap film.
 </p>
 <p>
     The <strong>sticks</strong> are the pentagrid itself. Two rhombs that share an edge are
@@ -132,6 +197,12 @@
     stars, boats and diamonds to group them into. The dual roof gains a third terrace, and
     new faces with it: squares, bent faces of up to nine sides, and a flat decagon wherever
     ten thin rhombs make a flower.
+</p>
+<p>
+    The original roof has its own balls, at the rhombs' corners, above and below the dual's
+    faces. They are colored like pool balls by <strong>index</strong>, one to four, or five
+    off Penrose, and can carry the number itself or the <strong>letter</strong> of the vertex
+    star. A corner at the rim has no whole star, so it has no letter.
 </p>
 <p>
     The patch comes from the <strong>reticulum</strong>, the pentagrid's five offsets, and

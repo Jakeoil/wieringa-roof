@@ -91,6 +91,25 @@ do not drift.
 
 ---
 
+## P4 · The reticulum's radius box will not go below 10
+
+`src/view/controls.ts`, `mountFloatingReticulum`, the `opts.patch` control. `setR` clamps to
+`PATCH_MIN` (10) and to 40, whatever the host's own patch allows. The dual roof opens at 6
+and goes to 1, so typing 6 there gave 10. That page now leaves `patch` out and has its own
+box.
+
+Fix: optional `min` and `max` on `PatchControl`, defaulting to today's numbers.
+
+---
+
+## P5 · `VE_CODE` is not published
+
+`src/geometry/vertexenv.ts` has the sixteen vertex letters, and no `lib/` entry exports
+them. The dual roof's lettered balls carry a copy. Fix: export `VE_CODE` from a `lib/`
+entry, and the copy goes.
+
+---
+
 ## Checked and found sound
 
 Written down so the same ground is not swept twice.

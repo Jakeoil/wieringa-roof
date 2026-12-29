@@ -1,7 +1,7 @@
 # The dual roof
 
 The page is built, creases and soap film both. What is next starts at
-"Next: sticks and balls". Numbers come from `tools/probes/dualroof.mjs`, run on
+"Next: families and roads". Numbers come from `tools/probes/dualroof.mjs`, run on
 three reticulum patches (sun, star, deca) of about 8,500 vertices each.
 
 ## The idea (Jake, 2026-12-28)
@@ -162,7 +162,7 @@ Any other regular γ works too. Over all of them the same sixteen vertex stars t
 in pentagrid's `vertexenv.ts`. When Σγ is a hair off a whole number, a small patch shows only two terraces and
 is drawn as the Penrose patch it is.
 
-## Next: sticks and balls (Jake, 2026-12-29)
+## Sticks and balls — **done** (Jake, 2026-12-29)
 
 Two independent sets, one for each roof, each switched separately from the surfaces.
 
@@ -177,19 +177,28 @@ by the shared roof edge's family, using the reticulum's five colors, which are a
 the ones on its axes. (`goldenview.ts` already has this choice for its own sticks, under
 "parallel" and "perpendicular".)
 
-**Original roof.** Balls at its vertices, which stand above or below the dual's faces.
-One menu: none, colored, numbered with the index, lettered with the vertex star.
-The sixteen letters are pentagrid's `VE_CODE` (D Q K L M J R S T U V W X Y Z \*), which
-needs `vertexenv` published from its `lib/` or a copy here. Color by index.
+**Black sticks are the Cage's metal**, pale and dark only where it reflects something dark.
+Painting them black was a mistake of material, not of lighting.
 
-Build order from here: roof balls, then numbers and letters.
-Numbers and letters want one small texture per glyph, not one per ball.
+**Original roof — done** (2026-12-29). Balls at its vertices, above and below the dual's
+faces: none, colored, numbered with the index, or lettered with the vertex star. Colors are
+pool balls by index, in three sets from Jake: Traditional, Pro-Cup TV, Tournament Black.
+Letters are pentagrid's `VE_CODE`, copied here until its `lib/` publishes them. Every ball
+keeps its figure toward the camera. A rim vertex has no whole star and so no letter.
+
+## Folds and isoglosses — **done** (2026-12-29)
+
+Creases are Yoshizawa–Randlett lines seen from above: mountain `12 3 1 3 1 3`, valley
+`4 3`. The middle of a crease falls in the middle of a long dash, so it reads the same from
+both ends. The unit grows with the radius so the dots do not vanish.
+
+Isoglosses stand at quarters of an index step, the heights the rhomb roof's own do. They
+run straight on slopes and curve on films, from one rule: `src/contour.ts`.
 
 ## Next: families and roads
 
 The level faces join edge to edge into **roads** along each terrace. Options to come: one
-color per terrace, a brighter road, and isoglosses on the slopes only, where they are
-level lines. To measure first: whether each terrace is one connected road or many, and
+color per terrace and a brighter road. To measure first: whether each terrace is one connected road or many, and
 how that changes off Penrose.
 
 ## Next: grow

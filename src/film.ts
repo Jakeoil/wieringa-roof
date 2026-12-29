@@ -22,8 +22,8 @@ export interface Film {
     creased: number[];
     film: number[];
     tris: [number, number, number][];
-    /** the creases, as runs of mesh points */
-    creases: number[][];
+    /** the creases, as runs of mesh points, and which way each folds seen from above */
+    creases: Array<{ run: number[]; mountain: boolean }>;
     /** areas of the two ends */
     creasedArea: number;
     filmArea: number;
@@ -73,15 +73,24 @@ export function solveFilm(corners: V3[], panels: readonly number[][], n: number)
 
     // ── creases: a side two panels share ──
     const m = corners.length;
-    const sides = new Map<string, [number, number]>();
-    const creases: number[][] = [];
+    const sides = new Map<string, readonly number[]>();
+    const creases: Film["creases"] = [];
     for (const p of panels) for (let i = 0; i < p.length; i++) {
         const a = p[i], b = p[(i + 1) % p.length];
         if ((a + 1) % m === b || (b + 1) % m === a) continue;
         const k = a < b ? `${a}|${b}` : `${b}|${a}`;
-        if (sides.has(k)) continue;
-        sides.set(k, [a, b]);
-        creases.push(Array.from({ length: n + 1 }, (_, t) => point(between(corners[a], corners[b], corners[b], t, 0))));
+        const other = sides.get(k);
+        if (!other) { sides.set(k, p); continue; }
+        // A mountain when the second panel falls away below the first one's plane
+        const [q0, q1, q2] = other.map((v) => corners[v]);
+        const u = [0, 1, 2].map((x) => q1[x] - q0[x]), v = [0, 1, 2].map((x) => q2[x] - q0[x]);
+        const N = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        const far = corners[p.find((x) => x !== a && x !== b)!];
+        const side = N[0] * (far[0] - q0[0]) + N[1] * (far[1] - q0[1]) + N[2] * (far[2] - q0[2]);
+        creases.push({
+            run: Array.from({ length: n + 1 }, (_, t) => point(between(corners[a], corners[b], corners[b], t, 0))),
+            mountain: side * Math.sign(N[2]) < 0,
+        });
     }
 
     // ── what is held: the outline, which is the sides only one triangle has ──

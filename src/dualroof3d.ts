@@ -6,6 +6,9 @@
 // the drawing, the controls, and the rule for a γ this page cannot draw.
 
 import * as THREE from "three";
+import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { loadPrefs, savePrefs, resetPrefs } from "./prefs.js";
 import { BUILD_ID } from "./build-id.js";
 import { FIVE_COLORS, tileFill } from "./geometry.js";
@@ -20,6 +23,7 @@ import type { DualFace, DualKind, DualRoof } from "./dualroof.js";
 import { solveFilm } from "./film.js";
 import type { Film } from "./film.js";
 import type { V3 } from "./solids.js";
+import { contours, dashes, MOUNTAIN, VALLEY } from "./contour.js";
 import { createGammaSet } from "../vendor/pentagrid/lib/gamma.js";
 import { mountFloatingReticulum } from "../vendor/pentagrid/lib/reticulum.js";
 
@@ -46,21 +50,29 @@ const ANTI: typeof PATCHES = [
     ["flower", "Flower", [0.5, 0.5, 0.5, 0.5, 0.5]],
 ];
 
-const MIN_RADIUS = 6;
+const MIN_RADIUS = 1;
 const MAX_RADIUS = 40;
 
 const PREFS_KEY = "wr-dualroof";
 const DEFAULTS = {
     gamma: [...PATCHES[0][2]] as number[],
-    radius: 12,
-    palette: "screen",
+    name: PATCHES[0][1],
+    radius: 6,
     roof: 0.2,
+    roofIso: false,
+    roofEdges: true,
+    roofBalls: "none",
+    ballSet: "traditional",
     dual: 1,
+    palette: "screen",
     sharp: 1,
+    iso: true,
     edges: true,
+    sticks: "gridline",
     creases: true,
     balls: "black",
-    sticks: "gridline",
+    /** the sections that are folded shut */
+    shut: [] as string[],
 };
 const prefs = loadPrefs(PREFS_KEY, DEFAULTS);
 if (prefs.gamma.length !== 5 || !prefs.gamma.every(Number.isFinite)) prefs.gamma = [...DEFAULTS.gamma];
@@ -70,6 +82,12 @@ const legendEl = el<HTMLElement>("legend");
 const paletteSel = el<HTMLSelectElement>("palette");
 const roofRange = el<HTMLInputElement>("roof");
 const dualRange = el<HTMLInputElement>("dual");
+const titleEl = el<HTMLElement>("patchname");
+const isoChk = el<HTMLInputElement>("iso");
+const roofIsoChk = el<HTMLInputElement>("roofiso");
+const roofEdgesChk = el<HTMLInputElement>("roofedges");
+const roofBallsSel = el<HTMLSelectElement>("roofballs");
+const ballSetSel = el<HTMLSelectElement>("ballset");
 const sharpRange = el<HTMLInputElement>("sharp");
 const edgesChk = el<HTMLInputElement>("edges");
 const creasesChk = el<HTMLInputElement>("creases");
@@ -124,6 +142,8 @@ rv.camera.position.set(-9, 0, 11);
     const under = new THREE.DirectionalLight(0xffffff, 1.3);
     under.position.set(-4, 6, -10);
     rv.scene.add(under);
+    // and the sticks are thin enough to need more light than a face does
+    rv.scene.add(new THREE.AmbientLight(0xffffff, 0.35));
 }
 
 // The library's guard steps γ off a singular point by nudging offsets, which can leave
@@ -136,6 +156,8 @@ let dual: DualRoof | null = null;
 let took = 0;
 /** why the picture is not of the γ on the dials, or "" when it is */
 let held = "";
+/** what the patch is called: the button or preset it came from, until a dial moves it */
+let name = prefs.name;
 /** the γ the picture is of */
 let shown: number[] = [];
 
@@ -163,6 +185,12 @@ function take(): void {
 
 // ── drawing ───────────────────────────────────────────────────────
 
+const loose = (pos: number[], color: number, opacity: number): THREE.LineSegments => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: true, opacity }));
+};
+
 const lines = (pairs: readonly [number, number][], D: DualRoof, color: number): THREE.LineSegments => {
     const pos: number[] = [];
     for (const [a, b] of pairs) pos.push(...D.centers[a], ...D.centers[b]);
@@ -178,7 +206,7 @@ const films = new Map<string, Film>();
  * How finely to cut a bent face. The solving is once per kind of face and costs nothing;
  * it is the drawing, multiplied by every copy, that has to be held down as the patch grows.
  */
-const cuts = (): number => (radius <= 14 ? 8 : radius <= 24 ? 5 : 3);
+const cuts = (): number => (radius <= 8 ? 12 : radius <= 14 ? 8 : radius <= 24 ? 5 : 3);
 
 function filmOf(f: DualFace, D: DualRoof): Film {
     const n = cuts(), k = `${f.key}|${n}`;
@@ -240,6 +268,112 @@ function placing(f: DualFace, D: DualRoof, film: Film): { at(x: number, y: numbe
     };
 }
 
+/**
+ * The Cage's ball-and-stick metal: pale, and dark only where it reflects something dark.
+ * Its menu word is "black" there and on the Exceptional page, so it is here.
+ */
+const metal = () => new THREE.MeshStandardMaterial({
+    color: 0xd8dae0, metalness: 0.92, roughness: 0.24, envMap: metalSky(), envMapIntensity: 1,
+});
+
+// ── the pool balls ────────────────────────────────────────────────
+
+/** Three sets of balls, one to eight. An index wears its own number's color. */
+const BALL_SETS: Record<string, readonly string[]> = {
+    traditional: ["#F5CE19", "#1745B5", "#D92329", "#703C91", "#F58B20", "#16834B", "#792B32", "#171717"],
+    procup: ["#F5CE19", "#1745B5", "#D92329", "#ED75AD", "#F58B20", "#16834B", "#B98A58", "#171717"],
+    black: ["#F5CE19", "#1745B5", "#D92329", "#ED75AD", "#A17ACD", "#85C84B", "#B98A58", "#171717"],
+};
+
+/**
+ * One letter for each of the sixteen vertex stars: Kléman and Pavlovitch's names, with
+ * their ST as `*`. pentagrid's `geometry/vertexenv.ts` is the source, and does not publish
+ * them from its `lib/` yet.
+ */
+const LETTER: Record<string, string> = {
+    "334": "D", "244": "Q", "2224": "K", "1333": "L", "1243": "M", "12133": "J",
+    "11242": "R", "22222": "S", "112222": "T", "121213": "U", "1121122": "V",
+    "1121212": "W", "11112112": "X", "11111212": "Y", "111111112": "Z", "1111111111": "*",
+};
+
+const POOL = 0.14;
+const painted = new Map<string, THREE.Texture>();
+
+/** The side of a ball that faces you: its color, and a white spot with a figure on it. */
+function ballTexture(color: string, mark: string): THREE.Texture {
+    const k = `${color}${mark}`;
+    const had = painted.get(k);
+    if (had) return had;
+    const N = 128, c = document.createElement("canvas");
+    c.width = c.height = N;
+    const g = c.getContext("2d")!;
+    g.fillStyle = color;
+    g.fillRect(0, 0, N, N);
+    if (mark) {
+        g.fillStyle = "#fffdf5";
+        g.beginPath();
+        g.arc(N / 2, N / 2, N * 0.27, 0, 2 * Math.PI);
+        g.fill();
+        g.fillStyle = "#171717";
+        g.font = `bold ${N * 0.42}px -apple-system, "Helvetica Neue", Arial, sans-serif`;
+        g.textAlign = "center";
+        // centered by its own ink: a baseline rule sits a star far too high
+        const m = g.measureText(mark);
+        g.fillText(mark, N / 2, N / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    painted.set(k, t);
+    return t;
+}
+
+/** which way the balls are turned, shared by all of them: always toward the camera */
+const facing = { value: new THREE.Matrix3() };
+
+/**
+ * A ball at every vertex of the original roof, colored by index.
+ *
+ * The figures have to be readable from anywhere, so every ball turns to keep its spot
+ * toward you. That is one rotation for the lot, applied in the shader before each ball is
+ * put in its place, and nothing is rebuilt as the camera moves.
+ */
+function poolBalls(d: PentaRoof, D: DualRoof): void {
+    const mode = roofBallsSel.value;
+    if (mode === "none") return;
+    const set = BALL_SETS[ballSetSel.value];
+    // a vertex at the rim has no whole star, so its ball has a color and no letter
+    const letter = new Map(D.faces.map((f) => [f.vid, LETTER[f.star] ?? ""]));
+    const racks = new Map<string, { color: string; mark: string; at: number[] }>();
+    const vids = new Set(d.faces.flatMap((f) => f.vids));
+    for (const v of vids) {
+        const i = d.indexAt(v);
+        const color = set[(i - 1) % set.length];
+        const mark = mode === "numbered" ? String(i) : mode === "lettered" ? letter.get(v) ?? "" : "";
+        const k = `${color}${mark}`;
+        const rack = racks.get(k);
+        if (rack) rack.at.push(v);
+        else racks.set(k, { color, mark, at: [v] });
+    }
+    const m = new THREE.Matrix4();
+    for (const { color, mark, at } of racks.values()) {
+        const g = new THREE.IcosahedronGeometry(POOL, vids.size < 500 ? 4 : vids.size < 2500 ? 2 : 1);
+        const p = g.getAttribute("position"), uv = g.getAttribute("uv");
+        for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / POOL / 2 + 0.5, p.getY(i) / POOL / 2 + 0.5);
+        const mat = new THREE.MeshStandardMaterial({ map: ballTexture(color, mark), roughness: 0.22, metalness: 0 });
+        mat.onBeforeCompile = (s) => {
+            s.uniforms.facing = facing;
+            s.vertexShader = "uniform mat3 facing;\n" + s.vertexShader
+                .replace("#include <beginnormal_vertex>", "vec3 objectNormal = facing * normal;")
+                .replace("#include <begin_vertex>", "vec3 transformed = facing * position;");
+        };
+        const mesh = new THREE.InstancedMesh(g, mat, at.length);
+        at.forEach((v, i) => mesh.setMatrixAt(i, m.makeTranslation(...d.point(v))));
+        mesh.onBeforeRender = (_r, _s, camera) => { facing.value.setFromMatrix4(camera.matrixWorld); };
+        rv.add(mesh);
+    }
+}
+
 /** The Exceptional page's sizes, so a stick is a stick on both. */
 const BALL = 0.062, STICK = 0.026;
 
@@ -258,7 +392,7 @@ function frameOf(D: DualRoof): void {
     if (ballsSel.value !== "none") {
         const mesh = new THREE.InstancedMesh(
             new THREE.IcosahedronGeometry(BALL, used.length > 2500 ? 1 : 2),
-            new THREE.MeshStandardMaterial({
+            ballsSel.value === "metal" ? metal() : new THREE.MeshStandardMaterial({
                 color: 0x17181c, metalness: 0.35, roughness: 0.28,
                 envMap: metalSky(), envMapIntensity: 0.9,
             }),
@@ -271,9 +405,9 @@ function frameOf(D: DualRoof): void {
         const colored = sticksSel.value === "gridline";
         const mesh = new THREE.InstancedMesh(
             new THREE.CylinderGeometry(STICK, STICK, 1, used.length > 2500 ? 6 : 10, 1, true),
-            new THREE.MeshStandardMaterial(colored
-                ? { color: 0xffffff, roughness: 0.42, metalness: 0.12, envMap: metalSky() }
-                : { color: 0x17181c, roughness: 0.28, metalness: 0.35, envMap: metalSky(), envMapIntensity: 0.9 }),
+            colored
+                ? new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.12, envMap: metalSky() })
+                : metal(),
             D.edges.length,
         );
         const five = FIVE_COLORS.map((c) => new THREE.Color(c));
@@ -297,10 +431,14 @@ function draw(): void {
 
     const roofAlpha = Number(roofRange.value), dualAlpha = Number(dualRange.value);
     const sharp = Number(sharpRange.value);
-    const creaseLines: number[] = [];
+    const folds: number[] = [], isos: number[] = [];
+    // Quarters of an index step, the same heights the roof's own isoglosses stand at.
+    const base = Math.min(...dual.centers.map((c) => c[2])), quarter = 1 / Math.sqrt(5) / 4;
+    // Finer close up, and never so coarse that a fold cannot show its whole pattern
+    const unit = Math.min(0.036, Math.max(0.018, 0.003 * radius));
 
     const shaped = new Map<string, Shaped>();
-    if (dualAlpha > 0 || (creasesChk.checked && sharp > 0)) {
+    {
         const pos: number[] = [], nrm: number[] = [], col: number[] = [];
         const c = new THREE.Color();
         for (const f of dual.faces) {
@@ -310,6 +448,7 @@ function draw(): void {
                 const u = [0, 1, 2].map((k) => p[1][k] - p[0][k]), v = [0, 1, 2].map((k) => p[2][k] - p[0][k]);
                 const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
                 const l = Math.hypot(...n);
+                if (isoChk.checked) isos.push(...contours(p, p.slice(2).map((_, i) => [0, i + 1, i + 2]), base, quarter));
                 for (let i = 1; i + 1 < p.length; i++) for (const q of [p[0], p[i], p[i + 1]]) {
                     pos.push(...q);
                     nrm.push(n[0] / l, n[1] / l, n[2] / l);
@@ -332,8 +471,11 @@ function draw(): void {
                     col.push(c.r, c.g, c.b);
                 }
             });
-            for (const run of film.creases) for (let i = 0; i + 1 < run.length; i++) {
-                creaseLines.push(...where[run[i]], ...where[run[i + 1]]);
+            if (isoChk.checked) isos.push(...contours(where, film.tris, base, quarter));
+            if (creasesChk.checked && sharp > 0) for (const { run, mountain } of film.creases) {
+                // straight at every sharpness that has corners; bent in between
+                const path = sharp === 1 ? [where[run[0]], where[run[run.length - 1]]] : run.map((i) => where[i]);
+                folds.push(...dashes(path, mountain ? MOUNTAIN : VALLEY, unit));
             }
         }
         if (dualAlpha > 0) {
@@ -352,14 +494,17 @@ function draw(): void {
     }
     frameOf(dual);
     if (edgesChk.checked) rv.add(lines(dual.edges, dual, 0x2b2e35));
-    // A crease fades out as the face loses it, and a film has none to draw.
-    if (creasesChk.checked && sharp > 0) {
-        const g = new THREE.BufferGeometry();
-        g.setAttribute("position", new THREE.Float32BufferAttribute(creaseLines, 3));
-        rv.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({
-            color: 0xffffff, transparent: sharp < 1, opacity: sharp,
+    if (isos.length) rv.add(loose(isos, 0x1d2026, 0.6));
+    // A crease fades out as the face loses it, and a film has none to draw. Two pixels
+    // wide, since the dots of a mountain fold are too small to see at one.
+    if (folds.length) {
+        const g = new LineSegmentsGeometry();
+        g.setPositions(folds);
+        rv.add(new LineSegments2(g, new LineMaterial({
+            color: 0xffffff, linewidth: 2, transparent: sharp < 1, opacity: sharp,
         })));
     }
+    poolBalls(roof, dual);
 
     if (roofAlpha > 0) {
         const g = new THREE.BufferGeometry();
@@ -374,7 +519,8 @@ function draw(): void {
         }));
         mesh.renderOrder = 1;
         rv.add(mesh);
-
+    }
+    if (roofEdgesChk.checked) {
         const seen = new Set<string>(), pos: number[] = [];
         for (const f of roof.faces) for (let i = 0; i < 4; i++) {
             const a = f.vids[i], b = f.vids[(i + 1) % 4], k = a < b ? `${a}|${b}` : `${b}|${a}`;
@@ -385,10 +531,16 @@ function draw(): void {
         const lg = new THREE.BufferGeometry();
         lg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
         const net = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({
-            color: 0x5b6172, transparent: true, opacity: Math.min(1, roofAlpha * 1.5),
+            color: 0x5b6172, transparent: true, opacity: Math.min(1, 0.3 + roofAlpha * 0.7),
         }));
         net.renderOrder = 2;
         rv.add(net);
+    }
+    if (roofIsoChk.checked) {
+        const at = roof.P.map((_, v) => (roof!.P[v] ? roof!.point(v) : [0, 0, 0] as V3));
+        const pos: number[] = [];
+        for (const { vids: v } of roof.faces) pos.push(...contours(at, [[v[0], v[1], v[2]], [v[0], v[2], v[3]]], base, quarter));
+        rv.add(loose(pos, 0x3d4353, 0.55));
     }
 }
 
@@ -409,21 +561,24 @@ function report(): void {
     statusEl.textContent =
         (held ? `Holding the last patch: ${held}. ` : "") +
         `${roof.faces.length} rhombi → ${dual.faces.length} dual faces, ${dual.edges.length} sides, ` +
-        `${dual.creases.length} creases · γ = (${g}) · Σγ = ${Number(shown.reduce((a, b) => a + b, 0).toFixed(4))}${penroseSum(shown) === null ? ", not Penrose" : ""} · ${dual.terraces} terraces · ${took.toFixed(0)} ms`;
+        `${dual.creases.length} creases · γ = (${g}) · Σγ = ${Number(shown.reduce((a, b) => a + b, 0).toFixed(4))}${penroseSum(shown) === null ? ", not Penrose" : ""} · ${dual.terraces} terrace${dual.terraces === 1 ? "" : "s"} · ${took.toFixed(0)} ms`;
     statusEl.classList.toggle("held", held !== "");
 }
 
+/** How far out the picture goes, over the narrower way across the window. */
 const reach = (): number => {
     let r = 0;
-    for (const c of dual?.centers ?? []) r = Math.max(r, Math.hypot(...c));
-    return r;
+    for (const f of roof?.faces ?? []) for (const v of f.vids) r = Math.max(r, Math.hypot(...roof!.point(v)));
+    const { clientWidth: w, clientHeight: h } = rv.renderer.domElement;
+    return r / Math.min(1, w / Math.max(1, h));
 };
 
 function rebuild(reframe = false): void {
     take();
+    titleEl.textContent = `${name} · radius ${radius}`;
     draw();
     report();
-    if (reframe) rv.frame(reach() * 1.2);
+    if (reframe) rv.frame(reach() * 1.15);
 }
 
 // The dials report every step of a drag, and one build per frame is all that shows.
@@ -436,13 +591,11 @@ function soon(): void {
 
 // ── the reticulum ─────────────────────────────────────────────────
 
-const watchers: Array<() => void> = [];
 function setRadius(v: number): void {
     const want = Math.min(MAX_RADIUS, Math.max(MIN_RADIUS, Math.round(v) || DEFAULTS.radius));
     radiusBox.value = String(want);
     if (want === radius) return;
     radius = want;
-    for (const w of watchers) w();
     rebuild(true);
 }
 
@@ -452,17 +605,7 @@ const { panel } = mountFloatingReticulum(set, {
     // Its own name: pentagrid's pages are on the same origin and store under theirs.
     id: "wr-dual-reticulum",
     x: () => Math.max(12, window.innerWidth - 330),
-    y: 70,
-    // There is no window for the patch to follow, so here the radius is always held.
-    // Letting it go goes back to the default.
-    patch: {
-        radius: () => radius,
-        setRadius,
-        computed: () => radius,
-        frozen: () => true,
-        setFrozen: () => {},
-        watch: (fn) => { watchers.push(fn); },
-    },
+    y: 64,
 });
 
 /** A preset is the whole vector, so the held total has to be released first. */
@@ -473,46 +616,73 @@ function setGamma(g: readonly number[]): void {
     set.setLocked(0);
 }
 setGamma(prefs.gamma);
-set.onChange(soon);
+set.onChange(() => {
+    // The panel's title is the preset's name once one is chosen, and stays when a dial
+    // moves. The patch's own name is only claimed while the offsets are that preset's.
+    const now = set.values();
+    const same = [...PATCHES, ...ANTI].find(([, , g]) => g.every((v, i) => Math.abs(v - now[i]) < 1e-9));
+    name = same ? same[1] : "by dial";
+    soon();
+});
 
-for (const [host, list] of [["patches", PATCHES], ["anti", ANTI]] as const) for (const [name, label, gamma] of list) {
+for (const [host, list] of [["patches", PATCHES], ["anti", ANTI]] as const) for (const [title, label, gamma] of list) {
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = label;
-    b.addEventListener("click", () => { setGamma(gamma); panel.setTitle(name); });
+    b.addEventListener("click", () => { setGamma(gamma); panel.setTitle(title); });
     el<HTMLElement>(host).appendChild(b);
 }
 
 // ── controls ──────────────────────────────────────────────────────
 
 prefs.palette = paletteOptions(paletteSel, "groups", prefs.palette);
-roofRange.value = String(prefs.roof);
-dualRange.value = String(prefs.dual);
-sharpRange.value = String(prefs.sharp);
-edgesChk.checked = prefs.edges;
-creasesChk.checked = prefs.creases;
+for (const [range, v] of [[roofRange, prefs.roof], [dualRange, prefs.dual], [sharpRange, prefs.sharp]] as const) {
+    range.value = String(v);
+    range.addEventListener("input", draw);
+}
+for (const [chk, v] of [
+    [roofIsoChk, prefs.roofIso], [roofEdgesChk, prefs.roofEdges],
+    [isoChk, prefs.iso], [edgesChk, prefs.edges], [creasesChk, prefs.creases],
+] as const) {
+    chk.checked = v;
+    chk.addEventListener("input", draw);
+}
+for (const [sel, v, home] of [
+    [roofBallsSel, prefs.roofBalls, DEFAULTS.roofBalls], [ballSetSel, prefs.ballSet, DEFAULTS.ballSet],
+    [ballsSel, prefs.balls, DEFAULTS.balls], [sticksSel, prefs.sticks, DEFAULTS.sticks],
+] as const) {
+    sel.value = v;
+    if (!sel.value) sel.value = home;
+    sel.addEventListener("input", draw);
+}
 radiusBox.value = String(radius);
-ballsSel.value = prefs.balls;
-if (!ballsSel.value) ballsSel.value = DEFAULTS.balls;
-sticksSel.value = prefs.sticks;
-if (!sticksSel.value) sticksSel.value = DEFAULTS.sticks;
-
 radiusBox.addEventListener("change", () => setRadius(Number(radiusBox.value)));
 paletteSel.addEventListener("change", () => { draw(); report(); });
-for (const c of [roofRange, dualRange, sharpRange, edgesChk, creasesChk, ballsSel, sticksSel]) c.addEventListener("input", draw);
+
+const sections = Array.from(document.querySelectorAll<HTMLDetailsElement>("#controls details[id]"));
+for (const s of sections) s.open = !prefs.shut.includes(s.id);
+// a phone has no room for the controls and the picture at once
+if (window.innerWidth < 700) for (const s of sections) s.open = false;
 
 function persist(): void {
     savePrefs(PREFS_KEY, {
         gamma: shown.length ? shown : prefs.gamma,
+        name,
         radius,
-        palette: paletteSel.value,
         roof: Number(roofRange.value),
+        roofIso: roofIsoChk.checked,
+        roofEdges: roofEdgesChk.checked,
+        roofBalls: roofBallsSel.value,
+        ballSet: ballSetSel.value,
         dual: Number(dualRange.value),
+        palette: paletteSel.value,
         sharp: Number(sharpRange.value),
+        iso: isoChk.checked,
         edges: edgesChk.checked,
+        sticks: sticksSel.value,
         creases: creasesChk.checked,
         balls: ballsSel.value,
-        sticks: sticksSel.value,
+        shut: sections.filter((s) => !s.open).map((s) => s.id),
     });
 }
 window.addEventListener("beforeunload", persist);
