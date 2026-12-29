@@ -12,6 +12,7 @@ import { FIVE_COLORS, tileFill } from "./geometry.js";
 import { paletteOptions } from "./schemes.js";
 import { surfacePositions } from "./roofgeom.js";
 import { createRoofView } from "./roofview.js";
+import { metalSky } from "./goldenview.js";
 import { pentaPatch, penroseSum } from "./pentapatch.js";
 import type { PentaRoof } from "./pentapatch.js";
 import { dualRoof } from "./dualroof.js";
@@ -58,6 +59,8 @@ const DEFAULTS = {
     sharp: 1,
     edges: true,
     creases: true,
+    balls: "black",
+    sticks: "gridline",
 };
 const prefs = loadPrefs(PREFS_KEY, DEFAULTS);
 if (prefs.gamma.length !== 5 || !prefs.gamma.every(Number.isFinite)) prefs.gamma = [...DEFAULTS.gamma];
@@ -70,6 +73,8 @@ const dualRange = el<HTMLInputElement>("dual");
 const sharpRange = el<HTMLInputElement>("sharp");
 const edgesChk = el<HTMLInputElement>("edges");
 const creasesChk = el<HTMLInputElement>("creases");
+const ballsSel = el<HTMLSelectElement>("balls");
+const sticksSel = el<HTMLSelectElement>("sticks");
 const radiusBox = el<HTMLInputElement>("radius");
 
 // ── color ─────────────────────────────────────────────────────────
@@ -235,6 +240,57 @@ function placing(f: DualFace, D: DualRoof, film: Film): { at(x: number, y: numbe
     };
 }
 
+/** The Exceptional page's sizes, so a stick is a stick on both. */
+const BALL = 0.062, STICK = 0.026;
+
+/**
+ * The dual roof's own frame: a ball at every corner and a stick along every edge.
+ *
+ * A stick wears its gridline's color, the one that family has on the reticulum, because
+ * it is a piece of that line. Follow one color from stick to stick and you are following
+ * one line of the grid. The two are chosen separately and neither needs the faces.
+ */
+function frameOf(D: DualRoof): void {
+    const m = new THREE.Matrix4();
+    // an edge has two ends, and a corner that ends no edge is a rhomb at the rim whose
+    // faces are all missing, which would leave its ball floating
+    const used = [...new Set(D.edges.flat())];
+    if (ballsSel.value !== "none") {
+        const mesh = new THREE.InstancedMesh(
+            new THREE.IcosahedronGeometry(BALL, used.length > 2500 ? 1 : 2),
+            new THREE.MeshStandardMaterial({
+                color: 0x17181c, metalness: 0.35, roughness: 0.28,
+                envMap: metalSky(), envMapIntensity: 0.9,
+            }),
+            used.length,
+        );
+        used.forEach((c, i) => mesh.setMatrixAt(i, m.makeTranslation(...D.centers[c])));
+        rv.add(mesh);
+    }
+    if (sticksSel.value !== "none") {
+        const colored = sticksSel.value === "gridline";
+        const mesh = new THREE.InstancedMesh(
+            new THREE.CylinderGeometry(STICK, STICK, 1, used.length > 2500 ? 6 : 10, 1, true),
+            new THREE.MeshStandardMaterial(colored
+                ? { color: 0xffffff, roughness: 0.42, metalness: 0.12, envMap: metalSky() }
+                : { color: 0x17181c, roughness: 0.28, metalness: 0.35, envMap: metalSky(), envMapIntensity: 0.9 }),
+            D.edges.length,
+        );
+        const five = FIVE_COLORS.map((c) => new THREE.Color(c));
+        const up = new THREE.Vector3(0, 1, 0), a = new THREE.Vector3(), b = new THREE.Vector3();
+        const q = new THREE.Quaternion(), s = new THREE.Vector3();
+        D.edges.forEach(([i, j], e) => {
+            a.set(...D.centers[i]);
+            b.set(...D.centers[j]);
+            const along = b.clone().sub(a), l = along.length();
+            q.setFromUnitVectors(up, along.divideScalar(l));
+            mesh.setMatrixAt(e, m.compose(a.add(b).multiplyScalar(0.5), q, s.set(1, l, 1)));
+            if (colored) mesh.setColorAt(e, five[D.families[e]]);
+        });
+        rv.add(mesh);
+    }
+}
+
 function draw(): void {
     rv.clear();
     if (!roof || !dual) return;
@@ -294,13 +350,14 @@ function draw(): void {
         })));
         }
     }
+    frameOf(dual);
     if (edgesChk.checked) rv.add(lines(dual.edges, dual, 0x2b2e35));
     // A crease fades out as the face loses it, and a film has none to draw.
     if (creasesChk.checked && sharp > 0) {
         const g = new THREE.BufferGeometry();
         g.setAttribute("position", new THREE.Float32BufferAttribute(creaseLines, 3));
         rv.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({
-            color: 0xc0563f, transparent: sharp < 1, opacity: sharp,
+            color: 0xffffff, transparent: sharp < 1, opacity: sharp,
         })));
     }
 
@@ -435,10 +492,14 @@ sharpRange.value = String(prefs.sharp);
 edgesChk.checked = prefs.edges;
 creasesChk.checked = prefs.creases;
 radiusBox.value = String(radius);
+ballsSel.value = prefs.balls;
+if (!ballsSel.value) ballsSel.value = DEFAULTS.balls;
+sticksSel.value = prefs.sticks;
+if (!sticksSel.value) sticksSel.value = DEFAULTS.sticks;
 
 radiusBox.addEventListener("change", () => setRadius(Number(radiusBox.value)));
 paletteSel.addEventListener("change", () => { draw(); report(); });
-for (const c of [roofRange, dualRange, sharpRange, edgesChk, creasesChk]) c.addEventListener("input", draw);
+for (const c of [roofRange, dualRange, sharpRange, edgesChk, creasesChk, ballsSel, sticksSel]) c.addEventListener("input", draw);
 
 function persist(): void {
     savePrefs(PREFS_KEY, {
@@ -450,6 +511,8 @@ function persist(): void {
         sharp: Number(sharpRange.value),
         edges: edgesChk.checked,
         creases: creasesChk.checked,
+        balls: ballsSel.value,
+        sticks: sticksSel.value,
     });
 }
 window.addEventListener("beforeunload", persist);

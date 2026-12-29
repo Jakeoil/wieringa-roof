@@ -166,7 +166,7 @@ is drawn as the Penrose patch it is.
 
 Two independent sets, one for each roof, each switched separately from the surfaces.
 
-**Dual roof.** As on the Exceptional page: black balls at the corners, colored sticks
+**Dual roof — done.** As on the Exceptional page: black balls at the corners, colored sticks
 along the edges, chosen separately.
 
 **A stick takes the color of its gridline.** This is more than a coloring. Two rhombs that
@@ -182,7 +182,7 @@ One menu: none, colored, numbered with the index, lettered with the vertex star.
 The sixteen letters are pentagrid's `VE_CODE` (D Q K L M J R S T U V W X Y Z \*), which
 needs `vertexenv` published from its `lib/` or a copy here. Color by index.
 
-Build order: sticks with gridline colors, dual balls, roof balls, then numbers and letters.
+Build order from here: roof balls, then numbers and letters.
 Numbers and letters want one small texture per glyph, not one per ball.
 
 ## Next: families and roads

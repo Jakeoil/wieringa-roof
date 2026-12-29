@@ -32,6 +32,8 @@
     #status { display: block; margin: 10px 0 0; line-height: 1.5; }
     .bar input[type=number] { width: 64px; font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid #ccc; border-radius: 4px; }
     .bar .cap { font-size: 12px; color: var(--ink-soft); }
+    .bar .ends { display: inline-flex; align-items: center; gap: 6px; }
+    .bar .ends input[type=range] { width: 90px; }
     #status.held { color: #a5381f; }
     #legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; font-size: 13px; color: var(--ink-soft); }
     #legend i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border: 1px solid #0003; border-radius: 2px; vertical-align: -1px; }
@@ -77,7 +79,11 @@
 <div class="bar">
     <label>Dual roof <input type="range" id="dual" min="0" max="1" step="0.05"></label>
     <label>Original roof <input type="range" id="roof" min="0" max="1" step="0.05"></label>
-    <label title="1 creases the bent faces into flat panels, 0 lets each settle into the surface of least area">Sharpness <input type="range" id="sharp" min="0" max="1" step="0.05"></label>
+    <label title="1 creases the bent faces into flat panels, 0 lets each settle into the surface of least area">Bent faces <span class="ends">soap film <input type="range" id="sharp" min="0" max="1" step="0.05"> creased</span></label>
+    <label title="At the dual roof's corners, which are the crossings of the grid">Balls <select id="balls">
+        <option value="none">none</option><option value="black">black</option></select></label>
+    <label title="Along the dual roof's edges, each a piece of one gridline">Sticks <select id="sticks">
+        <option value="none">none</option><option value="gridline">gridline</option><option value="black">black</option></select></label>
     <label>Palette <select id="palette"></select></label>
     <span class="checks">
         <label><input type="checkbox" id="edges"> edges</label>
@@ -104,10 +110,17 @@
 </p>
 <p>
     About a third of the faces do not lie flat. They are the green ones, with five, six or
-    seven sides, and at full <strong>sharpness</strong> each is creased along the red lines
-    into two or three flat panels, all of them trapezoids and triangles. Turn the sharpness
-    down and the creases melt. At zero each bent face is a <strong>soap film</strong>, the
-    surface of least area that spans its outline.
+    seven sides. <strong>Creased</strong>, each folds along the white lines into two or three
+    flat panels, all of them trapezoids and triangles. Slide <strong>Bent faces</strong> the
+    other way and the creases melt until each is a <strong>soap film</strong>, the surface
+    of least area that spans its outline.
+</p>
+<p>
+    The <strong>sticks</strong> are the pentagrid itself. Two rhombs that share an edge are
+    neighboring crossings on one gridline, so the edge joining their centers is the piece of
+    that line between them, and it wears the color that line has on the reticulum. Every
+    <strong>ball</strong> is a crossing. Follow one color across the roof and you are
+    following one straight line of the grid, bent into space.
 </p>
 <p>
     Every rhomb center is at one of just two heights, so the whole dual roof is
@@ -133,7 +146,10 @@
 {
     "imports": {
         "three": "./vendor/three.module.js",
-        "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js"
+        "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js",
+        "three/addons/lines/LineSegments2.js": "./vendor/LineSegments2.js",
+        "three/addons/lines/LineSegmentsGeometry.js": "./vendor/LineSegmentsGeometry.js",
+        "three/addons/lines/LineMaterial.js": "./vendor/LineMaterial.js"
     }
 }
 </script>

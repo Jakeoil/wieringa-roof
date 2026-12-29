@@ -56,7 +56,28 @@ for (const page of html) {
     }
 }
 
-// 4 · one menu. Every page carries its own copy, so every copy has to be the same one.
+// 4 · every bare import a page reaches, however far down, must be in its import map. One
+//     missing and the browser runs none of the module, with nothing drawn.
+for (const page of html) {
+    const body = readFileSync(page, "utf8");
+    const m = /<script type="module" src="\.\/dist\/([A-Za-z0-9_-]+)\.js">/.exec(body);
+    if (!m) continue;
+    const map = JSON.parse(/<script type="importmap">([\s\S]*?)<\/script>/.exec(body)?.[1] ?? '{"imports":{}}').imports;
+    const seen = new Set(), queue = [m[1]];
+    while (queue.length) {
+        const f = queue.pop();
+        if (seen.has(f)) continue;
+        seen.add(f);
+        let src;
+        try { src = readFileSync(`src/${f}.ts`, "utf8"); } catch { continue; }
+        for (const g of src.matchAll(/^(?:import|export)\s+(?!type\b)[^;]*?from\s+"([^"]+)"/gm)) {
+            if (g[1].startsWith("./")) queue.push(g[1].slice(2).replace(/\.js$/, ""));
+            else if (!g[1].startsWith(".") && !map[g[1]]) fail(`${page}: src/${f}.ts imports "${g[1]}", which is not in its import map`);
+        }
+    }
+}
+
+// 5 · one menu. Every page carries its own copy, so every copy has to be the same one.
 const menuOf = (page) => (/<nav>[\s\S]*?<\/nav>/.exec(readFileSync(page, "utf8"))?.[0] ?? "").replace(/ aria-current="page"/g, "");
 const menu = menuOf("index.html");
 for (const page of html) if (menuOf(page) !== menu) fail(`${page}: its menu is not the one on index.html`);

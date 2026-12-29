@@ -48,6 +48,15 @@ export interface DualRoof {
     faces: DualFace[];
     /** sides of the dual faces, each once, as pairs of `centers` */
     edges: [number, number][];
+    /**
+     * The gridline family each edge belongs to, parallel to `edges`.
+     *
+     * Two rhombi sharing a roof edge are neighboring crossings on one gridline, and the
+     * edge joining their centers is the piece of that line between them. So this is not a
+     * coloring laid on the dual roof: its edges *are* the grid's lines, and a chain of one
+     * family is one line.
+     */
+    families: number[];
     /** the folds inside bent faces, as pairs of `centers` */
     creases: [number, number][];
     /** how many levels the centers lie on: two for Penrose, three off it */
@@ -173,7 +182,7 @@ export function dualRoof(d: RoofData): DualRoof {
     });
 
     const faces: DualFace[] = [];
-    const edges = new Map<string, [number, number]>();
+    const edges = new Map<string, [number, number, number]>();
     const creases: [number, number][] = [];
     const penrose = upper - lower < 2;
     const creased = new Map<string, number[][]>();
@@ -211,7 +220,13 @@ export function dualRoof(d: RoofData): DualRoof {
 
         for (let i = 0; i < n; i++) {
             const a = corners[i], b = corners[(i + 1) % n];
-            edges.set(a < b ? `${a}|${b}` : `${b}|${a}`, a < b ? [a, b] : [b, a]);
+            // The side between corner i and the next crosses the roof edge the walk took,
+            // from this vertex to `ring[i].to`. Sides 0-1 and 2-3 of a rhomb run along
+            // `dirs[0]`, the other two along `dirs[1]`.
+            const { vids, dirs } = d.faces[a];
+            const u = vids.indexOf(vid), v = vids.indexOf(ring[i].to);
+            const family = dirs[Math.min(u, v) % 2 === 0 && Math.abs(u - v) === 1 ? 0 : 1];
+            edges.set(a < b ? `${a}|${b}` : `${b}|${a}`, a < b ? [a, b, family] : [b, a, family]);
         }
         const folds = new Set<string>();
         for (const p of panels) for (let i = 0; i < p.length; i++) {
@@ -223,5 +238,11 @@ export function dualRoof(d: RoofData): DualRoof {
             creases.push([corners[a], corners[b]]);
         }
     }
-    return { centers, faces, edges: [...edges.values()], creases, terraces: upper - lower + 1 };
+    const all = [...edges.values()];
+    return {
+        centers, faces, creases,
+        edges: all.map(([a, b]) => [a, b]),
+        families: all.map((e) => e[2]),
+        terraces: upper - lower + 1,
+    };
 }

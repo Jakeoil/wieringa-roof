@@ -94,6 +94,19 @@ function check(name, d, { disc = true, shares = false, off = false } = {}) {
     const folds = D.faces.reduce((s, f) => s + f.panels.length - 1, 0);
     if (folds !== D.creases.length) fail(`${name}: ${D.creases.length} creases for ${folds} folds`);
 
+    // every edge is a piece of one gridline: both rhombi are crossings on the same line of
+    // that family, and along it no rhomb has more than two neighbors
+    if (d.n) {
+        const line = (i, j) => Math.max(...d.faces[i].vids.map((v) => d.n[v][j]));
+        const on = new Map();
+        D.edges.forEach(([a, b], e) => {
+            const j = D.families[e];
+            if (!d.faces[a].pair.includes(j) || !d.faces[b].pair.includes(j) || line(a, j) !== line(b, j)) fail(`${name}: edge ${a}-${b} is not on one line of family ${j}`);
+            for (const x of [a, b]) on.set(`${x}|${j}`, (on.get(`${x}|${j}`) ?? 0) + 1);
+        });
+        if ([...on.values()].some((v) => v > 2)) fail(`${name}: a gridline branches`);
+    }
+
     // one surface: no side in more than two faces, each walked once each way
     const seen = new Set(), used = new Set();
     for (const f of D.faces) f.corners.forEach((a, i) => {

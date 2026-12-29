@@ -202,7 +202,7 @@ const bandColor = (axis: number, axes: AxisSet): THREE.Color =>
  * imported cannot be loaded by a checker under node.
  */
 let METAL_SKY: THREE.Texture | null = null;
-function metalSky(): THREE.Texture {
+export function metalSky(): THREE.Texture {
     if (METAL_SKY) return METAL_SKY;
     const c = document.createElement("canvas");
     c.width = 8;

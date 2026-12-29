@@ -154,6 +154,8 @@ export function createRoofView(host: HTMLElement, background = 0xf4f4f7): RoofVi
     const disposeOne = (obj: THREE.Object3D) => {
         const any = obj as THREE.Mesh | THREE.LineSegments;
         if (any.geometry) any.geometry.dispose();
+        // an instanced mesh owns its matrices and colors as well
+        if (obj instanceof THREE.InstancedMesh) obj.dispose();
         const m = (any as THREE.Mesh).material;
         if (Array.isArray(m)) m.forEach((x) => x.dispose());
         else if (m) (m as THREE.Material).dispose();
