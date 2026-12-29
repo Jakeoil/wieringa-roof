@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dual Roof — Wieringa Roof</title>
+<link rel="stylesheet" href="./site.css">
+<link rel="stylesheet" href="./vendor/pentagrid/lib/css/panel.css">
+<link rel="stylesheet" href="./vendor/pentagrid/lib/css/dials.css">
+<link rel="stylesheet" href="./vendor/pentagrid/lib/css/reticulum.css">
+<link rel="icon" href="./favicon.svg">
+<style>
+    /* the three tokens the reticulum wants and site.css does not have */
+    :root { --hover: #eee; --singular: #c2185b; --singular-bed: #f6e3ec; }
+    .bar {
+        display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap;
+        background: var(--panel); border: 1px solid var(--rule);
+        border-radius: 8px; padding: 12px 14px; margin: 18px 0 10px;
+    }
+    .bar label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink-soft); }
+    .bar select { font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid #ccc; border-radius: 4px; background: #fff; color: var(--ink); }
+    .bar input[type=range] { width: 150px; }
+    .bar .checks { display: flex; gap: 12px; align-items: center; }
+    .bar .checks label { flex-direction: row; align-items: center; gap: 5px; font-size: 13px; color: var(--ink); }
+    #view {
+        width: 100%; height: min(70vh, 620px);
+        border: 1px solid var(--rule); border-radius: 8px; overflow: hidden;
+        background: #f4f4f7;
+    }
+    #view canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+    #view canvas:active { cursor: grabbing; }
+    #status { display: block; margin: 10px 0 0; line-height: 1.5; }
+    .bar input[type=number] { width: 64px; font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid #ccc; border-radius: 4px; }
+    #status.held { color: #a5381f; }
+    #legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; font-size: 13px; color: var(--ink-soft); }
+    #legend i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border: 1px solid #0003; border-radius: 2px; vertical-align: -1px; }
+</style>
+</head>
+<body>
+
+<nav>
+    <span class="brand">Wieringa Roof</span>
+    <a href="./index.html" draggable="false">Home</a>
+    <a href="./roof3d.html" draggable="false">3D</a>
+    <a href="./info.html" draggable="false">Mathematics</a>
+    <a href="./polyhedra.html" draggable="false">Polyhedra</a>
+    <a href="./centers.html" draggable="false">Centers</a>
+    <a href="./packing.html" draggable="false">Packing</a>
+    <a href="./rhombohedra.html" draggable="false">Cage</a>
+    <a href="./intersect.html" draggable="false">Intersection</a>
+    <a href="./nets.html" draggable="false">Solid nets</a>
+    <a href="./hexroof.html" draggable="false">Hexahedra</a>
+    <a href="./exceptional.html" draggable="false">Exceptional</a>
+    <a href="./dualroof.html" draggable="false" aria-current="page">Dual roof</a>
+    <a href="./unfold.html" draggable="false">Workbench</a>
+    <a href="./tools.html" draggable="false">Tools</a>
+    <a href="./utilities.html" draggable="false">Utilities</a>
+    <a href="./unfold.html#sheets" draggable="false">Sheets</a>
+</nav>
+
+<div class="wrap">
+
+<h1>Dual Roof</h1>
+<p class="lede">
+    Take the roof and join the centers of neighboring rhombs. Every corner of the roof
+    becomes a face, every rhomb becomes a corner, and a new roof stands inside the old one.
+    Drag to orbit, scroll to zoom.
+</p>
+
+<div class="bar">
+    <span class="checks" id="patches"></span>
+    <label>Radius <input type="number" id="radius" min="6" max="40" step="1"></label>
+    <span class="checks" id="reticulum-buttons"></span>
+</div>
+<div class="bar">
+    <label>Dual roof <input type="range" id="dual" min="0" max="1" step="0.05"></label>
+    <label>Original roof <input type="range" id="roof" min="0" max="1" step="0.05"></label>
+    <label>Palette <select id="palette"></select></label>
+    <span class="checks">
+        <label><input type="checkbox" id="edges"> edges</label>
+        <label><input type="checkbox" id="creases"> creases</label>
+        <button id="reset" title="Forget saved settings and start again from the defaults">Reset</button>
+    </span>
+</div>
+
+<div id="view"></div>
+<div id="legend"></div>
+<span class="info" id="status"></span>
+
+<h2>What you are looking at <span class="mono" id="buildtag" style="font-weight:400;font-size:13px;color:#888"></span></h2>
+<p>
+    The roof is made of a rhombic triacontahedron's faces. The dual of that solid is the
+    <strong>icosidodecahedron</strong>, twelve pentagons and twenty triangles, and its
+    regular pentagon and equilateral triangle both appear here at the solid's own size.
+</p>
+<p>
+    At the highest and lowest points of the roof the new face always lies level: a
+    <strong>pentagon</strong> on a star, a <strong>rhombus</strong> on a boat, a
+    <strong>golden triangle</strong> on a diamond. They wear the colors those groups wear
+    on the other pages.
+</p>
+<p>
+    About a third of the faces do not lie flat. They are the green ones, with five, six or
+    seven sides, and each is <strong>creased</strong> along the red lines into two or three
+    flat panels, all of them trapezoids and triangles.
+</p>
+<p>
+    Every rhomb center is at one of just two heights, so the whole dual roof is
+    <strong>two terraces and the slopes between them</strong>.
+</p>
+<p>
+    The patch comes from the <strong>reticulum</strong>, the pentagrid's five offsets, and
+    a radius counted in rhomb edges. Slide an axis and the tiling changes under you. Its
+    presets include some this page cannot draw, where three grid lines meet or the offsets
+    do not add to a whole number. Then the last good patch stays up and the line under the
+    picture says why.
+</p>
+
+</div>
+
+<script type="importmap">
+{
+    "imports": {
+        "three": "./vendor/three.module.js",
+        "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js"
+    }
+}
+</script>
+<script type="module" src="./dist/dualroof3d.js"></script>
+<script src="./site.js"></script>
+</body>
+</html>

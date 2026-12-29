@@ -1,6 +1,6 @@
 # The dual roof
 
-A plan. Nothing here is built. Numbers come from `tools/probes/dualroof.mjs`, run on
+The page is built, creased; the soap film is not. Numbers come from `tools/probes/dualroof.mjs`, run on
 three reticulum patches (sun, star, deca) of about 8,500 vertices each.
 
 ## The idea (Jake, 2026-12-28)
@@ -129,16 +129,17 @@ at 2/5 each, Deca 610 of 610 at (0, 1, −1, −1, 1)/1000.
 
 1. **Done.** Generator changes above, checked in `tools/pentapatch.mjs`.
 2. **Done.** `src/dualroof.ts` and `tools/dualroof.mjs`, asserting the tables in this file.
-3. The page with a fixed sun patch: roof, dual, creases.
-4. The reticulum on the page.
-5. Color, opacity and saved settings.
+3. **Done.** The page with a fixed sun patch: roof, dual, creases.
+4. **Done.** The reticulum on the page, with buttons for sun, star and cartwheel (`deca`).
+   Singular presets are avoided for now (Jake, 2026-12-29): the last good patch is held.
+5. **Done.** Color, opacity and saved settings.
 6. The soap film: solve the three outlines in `src/dualroof.ts`, check in
    `tools/dualroof.mjs` that each has less area than its creased version, add the switch.
 
 ## Open
 
 1. **Singular γ** (decagon, couple). The dual has no answer at the concurrence itself.
-   Assumed: leave a hole and say so in the status line. But it is many holes, not one:
+   Avoided for now. Leaving a hole was the first idea, but it is many holes, not one:
    within radius 12 the decagon grid has 71 concurrences, strung along its five lines.
    Opening them all leaves the dual roof in ten separate sectors.
 2. **Non-integer Σγ.** Later. Until then the page keeps the last good patch and says why.

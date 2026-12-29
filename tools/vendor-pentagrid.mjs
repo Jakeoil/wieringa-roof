@@ -1,5 +1,5 @@
-// Vendor the pentagrid library — the four modules of `lib/grow.js`'s closure, plus
-// their typings.
+// Vendor the pentagrid library — the entry points this project imports, everything
+// behind them, their typings, and the stylesheets the reticulum needs.
 //
 //   node tools/vendor-pentagrid.mjs
 //
@@ -11,44 +11,49 @@
 // because pentagrid is not an npm package and `vendor/` is gitignored and rebuilt by
 // the deploy workflow.
 //
-// The layout is preserved exactly — `lib/` beside `dist/geometry/` — because
-// `grow.js` imports `../dist/geometry/*.js` by relative path and nothing rewrites it.
+// The layout is preserved exactly — `lib/` beside `dist/` — because the entry points
+// import `../dist/…` by relative path and nothing rewrites it. Only the entries are
+// named here. What is behind them is found by following their imports, so a module the
+// library adds later arrives by itself instead of as a blank page.
 
-import { mkdirSync, copyFileSync, existsSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, posix } from "node:path";
 
-const FILES = [
-    "lib/grow.js",
-    "lib/grow.d.ts",
-    "dist/geometry/growth.js",
-    "dist/geometry/growth.d.ts",
-    "dist/geometry/roof.js",
-    "dist/geometry/roof.d.ts",
-    "dist/geometry/pentagrid.js",
-    "dist/geometry/pentagrid.d.ts",
-    "dist/geometry/types.js",
-    "dist/geometry/types.d.ts",
-];
+const ENTRIES = ["lib/grow", "lib/gamma", "lib/reticulum"];
+const STYLES = ["lib/css/reticulum.css", "lib/css/panel.css", "lib/css/dials.css"];
 const OUT = "vendor/pentagrid";
 const SIBLING = "../pentagrid";
 const PUBLISHED = "https://jakeoil.github.io/pentagrid";
 
 const local = existsSync(join(SIBLING, "lib/grow.js"));
+const read = async (f) => {
+    if (local) return readFileSync(join(SIBLING, f), "utf8");
+    const r = await fetch(`${PUBLISHED}/${f}`);
+    if (!r.ok) throw new Error(`${PUBLISHED}/${f} -> ${r.status}`);
+    return r.text();
+};
+
+const seen = new Set();
+const queue = [...ENTRIES.flatMap((e) => [`${e}.js`, `${e}.d.ts`]), ...STYLES];
 let bytes = 0;
-for (const f of FILES) {
+while (queue.length) {
+    const f = queue.shift();
+    if (seen.has(f)) continue;
+    seen.add(f);
+    const body = await read(f);
+    bytes += body.length;
     const dest = join(OUT, f);
     mkdirSync(dirname(dest), { recursive: true });
-    if (local) {
-        copyFileSync(join(SIBLING, f), dest);
-    } else {
-        const r = await fetch(`${PUBLISHED}/${f}`);
-        if (!r.ok) throw new Error(`${PUBLISHED}/${f} -> ${r.status}`);
-        const body = Buffer.from(await r.arrayBuffer());
-        writeFileSync(dest, body);
-        bytes += body.length;
+    writeFileSync(dest, body);
+    if (f.endsWith(".css")) continue;
+    // Comments go first: the entry points' headers are full of example imports.
+    const code = body.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    for (const m of code.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*["'](\.[^"']+)\.js["']/g)) {
+        const dep = posix.join(posix.dirname(f), m[1]);
+        queue.push(f.endsWith(".d.ts") ? `${dep}.d.ts` : `${dep}.js`);
     }
 }
 console.log(
-    `vendored ${FILES.length} pentagrid files from ${local ? `${SIBLING} (sibling checkout)` : `${PUBLISHED} (published)`}` +
-    (bytes ? `, ${(bytes / 1024).toFixed(1)} KB` : ""),
+    `vendored ${seen.size} pentagrid files, ${(bytes / 1024).toFixed(0)} KB, from ` +
+    (local ? `${SIBLING} (sibling checkout)` : `${PUBLISHED} (published)`),
 );
