@@ -45,6 +45,11 @@ const RISE = 0.5;
 export interface PentaRoof extends RoofData {
     /** K-tuple per vertex id, parallel to `P` */
     n: (number[] | null)[];
+    /**
+     * Points of the grid where three or more lines meet, inside this patch. Zero for a regular γ. With `openSingular` each one is a hole; without it
+     * the rhombi there are whatever rounding made of them.
+     */
+    singular: number;
 }
 
 export interface PentaPatchOptions {
@@ -55,8 +60,18 @@ export interface PentaPatchOptions {
      * satisfy `|n| ≤ window`. Jake's control — "compute gridlines where all |k|'s less
      * than x" — and a better one than a generation here, since the singularity is at
      * the origin and the interest falls off with radius.
+     *
+     * Defaults to 8, unless `radius` is given.
      */
     window?: number;
+    /**
+     * The other way to say how much: a radius in **rhomb edges of the flat tiling**,
+     * trimmed to pentagrid's own decagon — five normals, the tile's center inside all
+     * ten sides — so the number means what the reticulum's `r` box means.
+     */
+    radius?: number;
+    /** drop every rhomb sitting on a concurrence, so a singular γ leaves honest holes */
+    openSingular?: boolean;
     /** turn the surface over, as `buildRoof` does */
     flip?: boolean;
     /** vertical scale, as `buildRoof`'s `vscale` */
@@ -67,7 +82,26 @@ export interface PentaPatchOptions {
 export const GAMMA_SINGULAR: readonly number[] = [0, 0, 0, 0, 0];
 export const GAMMA_JIGGLE: readonly number[] = [0, 0.001, -0.001, -0.001, 0.001];
 
+/**
+ * Σγ as the whole number it has to be, or null when it is not one.
+ *
+ * Penrose tilings are the integer sums. Off them the index runs over five levels, the
+ * extremes stop being 1 and 4, and nothing below that depends on either holds.
+ */
+export function penroseSum(gamma: readonly number[]): number | null {
+    const s = gamma.reduce((a, b) => a + b, 0);
+    const n = Math.round(s);
+    return Math.abs(s - n) < 1e-9 ? n : null;
+}
+
+/** Star, boat or diamond, from the thick and thin rhombi round an index extreme. */
+const GROUP_OF: Record<string, string> = { "5,0": "Pe5", "3,1": "Pe3", "1,2": "Pe1" };
+
 const KEY = 1e6;
+/** two crossings closer than this are one point */
+const SAME = 1e-7;
+/** the ten sides of pentagrid's patch, as five normals */
+const TRIM = [0, 1, 2, 3, 4].map((k) => [Math.cos((k * Math.PI) / 5), Math.sin((k * Math.PI) / 5)]);
 const vkey = (x: number, y: number) => `${Math.round(x * KEY)},${Math.round(y * KEY)}`;
 
 /**
@@ -76,10 +110,14 @@ const vkey = (x: number, y: number) => `${Math.round(x * KEY)},${Math.round(y * 
  * Returning the roof's own interface rather than a new one is the point: the page's
  * decagon-finding, skewb-finding, readings and drawing all go through `d.faces` and
  * `d.point`, and none of them has to know where the rhombi came from.
+ *
+ * Null for a non-integer Σγ, which is not a Penrose tiling, and for an empty patch.
  */
 export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
     const gamma = o.gamma ?? GAMMA_SINGULAR;
-    const win = o.window ?? 8;
+    const shift = penroseSum(gamma);
+    if (shift === null) return null;
+    const win = o.window ?? (o.radius === undefined ? 8 : Infinity);
     const flip = o.flip ?? false;
     const vscale = o.vscale ?? 1;
 
@@ -91,8 +129,10 @@ export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
     const pg = { n: 5, directions: dirs, gamma: [...gamma] };
 
     // A line of family j sits at `x·vⱼ = n − γⱼ`, so lines out to |n| ≤ win reach about
-    // `win` from the origin; ask for a little more and then filter exactly.
-    const r = win + 2;
+    // `win` from the origin; ask for a little more and then filter exactly. A radius
+    // likewise: the margin is more than a rhomb group, so a group cut by the trim is
+    // still counted whole when it is named below.
+    const r = Math.min(win + 2, (o.radius ?? Infinity) + 4);
     const all = collectRhombs(pg, { xMin: -r, xMax: r, yMin: -r, yMax: r }, {});
     const win_ok = all.filter((t) => Math.abs(t.nj) <= win && Math.abs(t.nk) <= win);
 
@@ -105,11 +145,57 @@ export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
     // is a legal tiling with a decagonal hole where the superposition belongs. The page
     // fills that hole with F₂₀ itself, which is the whole claim — a singularity is a
     // solid, and the solid is what stands where no tiling is determined.
-    const sum = (K: number[]) => K.reduce((a, b) => a + b, 0);
-    const kept = win_ok.filter((t) => t.kTuples.every((K) => {
-        const n = sum(K);
-        return n >= 1 && n <= 4;
-    }));
+    //
+    // **Less Σγ, which is the index's zero.** Adding a whole number to the sum shifts
+    // every index by it, so sun (Σγ = 1) runs 2…5 and star (Σγ = 2) runs 3…6 as built.
+    // This read them raw once, and dropped half of one and all of the other.
+    const height = (K: number[]) => vertexIndex(K) - shift;
+    const legal = win_ok.filter((t) => t.kTuples.every((K) => height(K) >= 1 && height(K) <= 4));
+
+    // ── concurrences ──────────────────────────────────────────────
+    // Two crossings at one point mean three lines through it. Found by sorting on x
+    // rather than by rounding to a grid, which splits a pair that straddles a cell.
+    const at = [...win_ok].sort((a, b) => a.x0 - b.x0);
+    type Tile = (typeof all)[number];
+    const pointOf = new Map<Tile, number>();
+    let points = 0;
+    for (let i = 0; i < at.length; i++) {
+        for (let j = i + 1; j < at.length && at[j].x0 - at[i].x0 < SAME; j++) {
+            if (Math.abs(at[j].y0 - at[i].y0) >= SAME) continue;
+            const id = pointOf.get(at[i]) ?? points++;
+            pointOf.set(at[i], id);
+            pointOf.set(at[j], id);
+        }
+    }
+    const whole = o.openSingular ? legal.filter((t) => !pointOf.has(t)) : legal;
+
+    // ── the rhomb groups ──────────────────────────────────────────
+    // A rhomb runs 1-2-3 or 2-3-4, so exactly one corner is an extreme, and the rhombi
+    // round that corner are its star, boat or diamond. Local, so no hierarchy is needed;
+    // agrees with the deflation's own labels on every rhomb (`tools/pentapatch.mjs`).
+    // Counted before the trim, so a rhomb at the rim still knows its group.
+    const extreme = (t: Tile): string => {
+        const i = t.kTuples.findIndex((K) => height(K) === 1 || height(K) === 4);
+        return vkey(t.vertices[i][0], t.vertices[i][1]);
+    };
+    const round = new Map<string, [number, number]>();
+    for (const t of whole) {
+        const k = extreme(t);
+        const c = round.get(k) ?? [0, 0];
+        c[t.thick ? 0 : 1]++;
+        round.set(k, c);
+    }
+
+    const R = o.radius;
+    const inside = (t: Tile): boolean => {
+        if (R === undefined) return true;
+        let x = 0, y = 0;
+        for (const v of t.vertices) { x += v[0] / 4; y += v[1] / 4; }
+        return TRIM.every(([a, b]) => Math.abs(x * a + y * b) <= R);
+    };
+    const kept = whole.filter(inside);
+    // counted inside the trim only: one out in the margin is not in this patch
+    const singular = new Set([...pointOf].filter(([t]) => inside(t)).map(([, id]) => id)).size;
     if (!kept.length) return null;
 
     // ── vertices ──────────────────────────────────────────────────
@@ -118,7 +204,7 @@ export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
     /**
      * The height index per vertex, kept rather than recovered from `z`.
      *
-     * **De Bruijn's `Σ K` is already this project's index, with nothing added.**
+     * **De Bruijn's `Σ K`, less Σγ, is already this project's index.**
      * Measured on both presets: a jiggle gives 1…4, the roof's own range, and the
      * singular case gives the same 1…4 plus a single vertex at **0** — the origin,
      * which is the lower pole, exactly as §4 has it. So the five-fold point is not an
@@ -134,7 +220,7 @@ export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
             idOf.set(k, id);
             // The height is de Bruijn's own: the sum of the K-tuple, which is what
             // `vertexIndex` returns and what the lift has always been here too.
-            const h = vertexIndex(K);
+            const h = height(K);
             idx[id] = h;
             n[id] = [...K];
             P[id] = [x * TO_UNIT_EDGE, y * TO_UNIT_EDGE, h * RISE * TO_UNIT_EDGE * (flip ? -1 : 1)];
@@ -163,9 +249,9 @@ export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
             id,
             vids,
             thick: t.thick,
-            // Which pentagon group a rhomb came from is a fact about a deflation, and
-            // a pentagrid has no hierarchy to ask. Nothing on this page colors by it.
-            group: "",
+            // "" only where the group itself is incomplete: at a hole, or at the rim of
+            // a line-number window, which has no margin to count in.
+            group: GROUP_OF[round.get(extreme(t))!.join()] ?? "",
             pair: [Math.min(t.j, t.k), Math.max(t.j, t.k)] as [number, number],
             dirs: [d0, d1] as [number, number],
         };
@@ -195,6 +281,7 @@ export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
     return {
         P,
         n,
+        singular,
         k: Math.abs(vscale),
         faces,
         offset,

@@ -16,7 +16,8 @@
 // ninety edges carrying three faces or more, and Euler −43). The page stands F₂₀ in
 // that hole; it does not draw rhombi there.
 
-import { pentaPatch, GAMMA_SINGULAR, GAMMA_JIGGLE } from "../dist/pentapatch.js";
+import { pentaPatch, penroseSum, GAMMA_SINGULAR, GAMMA_JIGGLE } from "../dist/pentapatch.js";
+import * as G from "../dist/geometry.js";
 
 const GOLDEN = (Math.acos(1 / Math.sqrt(5)) * 180) / Math.PI; // 63.4349
 let bad = 0;
@@ -98,6 +99,92 @@ const inB = new Set(b.faces.map((f) => key(f, b)));
 const lost = a.faces.filter((f) => !inB.has(key(f, a))).length;
 if (lost) fail(`${lost} rhombi of window 4 are missing from window 6 — the window is not nested`);
 console.log(`\nwindow 4 (${a.faces.length}) nests inside window 6 (${b.faces.length}): ${lost === 0}`);
+
+// 6 · any integer Σγ, trimmed by radius: the index still runs 1 to 4 and the patch has no
+// holes, and every rhomb knows its group — including at the rim, where it is cut
+const SUN = Array(5).fill(0.2), STAR = Array(5).fill(0.4), GENERIC = [0.13, 0.27, -0.31, 0.08, -0.17];
+/** closed loops of rim edges: 1 is a disc, and each hole adds one */
+const loops = (d) => {
+    const ec = new Map();
+    for (const f of d.faces) for (let i = 0; i < 4; i++) {
+        const [a, b] = [f.vids[i], f.vids[(i + 1) % 4]].sort((x, y) => x - y);
+        ec.set(`${a}|${b}`, (ec.get(`${a}|${b}`) ?? 0) + 1);
+    }
+    const next = new Map();
+    for (const [k, n] of ec) {
+        if (n > 2) return Infinity;
+        if (n !== 1) continue;
+        const [a, b] = k.split("|").map(Number);
+        for (const [x, y] of [[a, b], [b, a]]) next.set(x, [...(next.get(x) ?? []), y]);
+    }
+    const seen = new Set();
+    let n = 0;
+    for (const v of next.keys()) {
+        if (seen.has(v)) continue;
+        n++;
+        for (const q = [v]; q.length;) { const x = q.pop(); if (seen.has(x)) continue; seen.add(x); q.push(...next.get(x)); }
+    }
+    return n;
+};
+console.log("\ngamma      sum  radius  rhombi  index  groups star/boat/diamond  rim loops");
+for (const [name, gamma] of [["sun", SUN], ["star", STAR], ["jiggle", GAMMA_JIGGLE], ["generic", GENERIC], ["-sun", SUN.map((g) => -g)]]) {
+    for (const radius of [6, 12, 20]) {
+        const d = pentaPatch({ gamma, radius });
+        if (!d) { fail(`${name} r${radius}: no patch`); continue; }
+        if (d.idxLo !== 1 || d.idxHi !== 4) fail(`${name} r${radius}: index ${d.idxLo}..${d.idxHi}`);
+        if (d.singular) fail(`${name} r${radius}: ${d.singular} concurrences in a regular grid`);
+        const n = { Pe5: 0, Pe3: 0, Pe1: 0, "": 0 };
+        for (const f of d.faces) n[f.group]++;
+        if (n[""]) fail(`${name} r${radius}: ${n[""]} rhombi with no group`);
+        const l = loops(d);
+        if (l !== 1) fail(`${name} r${radius}: ${l} rim loops, so it is not one piece without holes`);
+        console.log(`${name.padEnd(9)} ${String(penroseSum(gamma)).padStart(4)} ${String(radius).padStart(7)} ${String(d.faces.length).padStart(7)}   ${d.idxLo}..${d.idxHi}  ${`${n.Pe5}/${n.Pe3}/${n.Pe1}`.padEnd(26)} ${l}`);
+    }
+}
+if (pentaPatch({ gamma: [0.1, 0.2, 0, 0, 0], radius: 6 })) fail("a non-integer sum returned a patch");
+
+// 7 · the seeds are in there, rhomb for rhomb and group for group. This is what NOTES
+// said a pentagrid could not do.
+for (const [label, gamma] of [["Sun", SUN], ["Star", STAR]]) {
+    const log = console.log;
+    console.log = () => {};
+    G.generatePatch(G.seedTypes.findIndex((s) => s.label === label), true, 3);
+    console.log = log;
+    const L = Math.hypot(G.allRhombs[0].verts[1].x - G.allRhombs[0].verts[0].x, G.allRhombs[0].verts[1].y - G.allRhombs[0].verts[0].y);
+    const seed = G.allRhombs.map((r) => ({ x: r.verts.reduce((a, v) => a + v.x, 0) / 4 / L, y: r.verts.reduce((a, v) => a + v.y, 0) / 4 / L, g: r.group }));
+    const reach = Math.max(...seed.map((q) => Math.hypot(q.x, q.y)));
+    const d = pentaPatch({ gamma, radius: Math.ceil(reach) + 1 });
+    // the flat edge is 1 in the seed as scaled here and 2/√5 in the patch
+    const k = Math.sqrt(5) / 2;
+    const cell = new Map();
+    for (const f of d.faces) {
+        const x = f.vids.reduce((a, v) => a + d.P[v][0], 0) / 4 * k, y = f.vids.reduce((a, v) => a + d.P[v][1], 0) / 4 * k;
+        cell.set(`${Math.floor(x)},${Math.floor(y)}`, [...(cell.get(`${Math.floor(x)},${Math.floor(y)}`) ?? []), { x, y, g: f.group }]);
+    }
+    let best = 0;
+    for (let q = 0; q < 20; q++) {
+        const c = Math.cos(q * Math.PI / 10), s = Math.sin(q * Math.PI / 10);
+        let n = 0;
+        for (const p of seed) {
+            const x = c * p.x - s * p.y, y = s * p.x + c * p.y;
+            for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1])
+                for (const h of cell.get(`${Math.floor(x) + i},${Math.floor(y) + j}`) ?? [])
+                    if (h.g === p.g && Math.hypot(h.x - x, h.y - y) < 1e-3) n++;
+        }
+        best = Math.max(best, n);
+    }
+    console.log(`${label} generation 3: ${best} of ${seed.length} rhombi found, same place and same group`);
+    if (best !== seed.length) fail(`${label}: ${seed.length - best} rhombi of the seed are not in the pentagrid patch`);
+}
+
+// 8 · a singular grid opens holes, one apiece where they do not touch
+for (const [name, gamma] of [["decagon", GAMMA_SINGULAR], ["couple", [0, 0, 0.5, 0.5, 0]]]) {
+    const d = pentaPatch({ gamma, radius: 12, openSingular: true });
+    const l = d ? loops(d) : 0;
+    console.log(`${name}: ${d?.faces.length} rhombi, ${d?.singular} concurrences, ${l - 1} separate holes`);
+    if (!d?.singular) fail(`${name}: no concurrence found in a singular grid`);
+    if (l === Infinity) fail(`${name}: rhombi overlap once the holes are open`);
+}
 
 console.log(bad ? `\n${bad} problem${bad === 1 ? "" : "s"}` : "\nall checks passed");
 process.exit(bad ? 1 : 0);

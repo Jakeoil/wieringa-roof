@@ -102,13 +102,14 @@ do not meet at Plateau's 120°.
 **Edge of the patch.** A vertex gets a face only when all its rhombs are present. Generate
 a little beyond the radius and trim afterwards, so faces are not lost at the rim.
 
-## The generator
+## The generator — **done**
 
 `src/pentapatch.ts` was written for the Exceptional page and no page uses it. Three
-changes make it serve here:
+changes make it serve here, with a fourth, `openSingular`, that leaves out every rhomb
+on a concurrence:
 
-1. **Subtract Σγ from the index.** It assumes Σγ = 0. At sun (Σγ = 1) it silently drops
-   part of the tiling, and at star (Σγ = 2) it returns nothing.
+1. **Subtract Σγ from the index.** It assumed Σγ = 0. At sun (Σγ = 1) it silently dropped
+   part of the tiling, and at star (Σγ = 2) it returned nothing.
 2. **Trim by radius** as well as by its line-number window.
 3. **Fill in `group`.** Each rhomb has exactly one corner at index 1 or 4, and the rhombs
    round that corner are its star, boat or diamond. Checked against the deflation's own
@@ -126,8 +127,8 @@ at 2/5 each, Deca 610 of 610 at (0, 1, −1, −1, 1)/1000.
 
 ## Steps
 
-1. Generator changes above, checked in `tools/pentapatch.mjs`.
-2. `src/dualroof.ts` and `tools/dualroof.mjs`, asserting the tables in this file.
+1. **Done.** Generator changes above, checked in `tools/pentapatch.mjs`.
+2. **Done.** `src/dualroof.ts` and `tools/dualroof.mjs`, asserting the tables in this file.
 3. The page with a fixed sun patch: roof, dual, creases.
 4. The reticulum on the page.
 5. Color, opacity and saved settings.
@@ -137,7 +138,9 @@ at 2/5 each, Deca 610 of 610 at (0, 1, −1, −1, 1)/1000.
 ## Open
 
 1. **Singular γ** (decagon, couple). The dual has no answer at the concurrence itself.
-   Assumed: leave a hole and say so in the status line.
+   Assumed: leave a hole and say so in the status line. But it is many holes, not one:
+   within radius 12 the decagon grid has 71 concurrences, strung along its five lines.
+   Opening them all leaves the dual roof in ten separate sectors.
 2. **Non-integer Σγ.** Later. Until then the page keeps the last good patch and says why.
    A first look at one such class found new stars, including a ten-sided flat face, and
    centers on three levels instead of two.
