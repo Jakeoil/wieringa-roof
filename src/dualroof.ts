@@ -12,14 +12,16 @@ import type { RoofData } from "./roofgeom.js";
 import type { V3 } from "./solids.js";
 
 /**
- * What a dual face is, named by the rhomb angles round its vertex.
+ * What a dual face is.
  *
- * `star`, `boat` and `diamond` are the index extremes, 1 and 4, where the rhomb groups
- * are centered. The rest are the middle, 2 and 3.
+ * `star`, `boat` and `diamond` are Penrose's index extremes, 1 and 4, where the rhomb
+ * groups are centered; off Penrose there are no groups and those shapes go by their
+ * shape: `pentagon`, `rhombus`, `golden`. The names that are numbers are bent.
  */
 export type DualKind =
     | "star" | "boat" | "diamond"
-    | "triangle" | "pentagon" | "five" | "six" | "seven";
+    | "triangle" | "golden" | "rhombus" | "square" | "pentagon" | "decagon"
+    | "five" | "six" | "seven" | "eight" | "nine";
 
 export interface DualFace {
     /** the roof vertex this face stands for */
@@ -27,10 +29,17 @@ export interface DualFace {
     kind: DualKind;
     /** corners in order, counter-clockwise from above, as positions in `RoofData.faces` */
     corners: number[];
-    /** true for the five kinds that lie in a plane as they stand */
+    /** true for the kinds that lie in a plane as they stand */
     flat: boolean;
     /** flat panels, as indices into `corners`. One panel, all of it, when `flat`. */
     panels: number[][];
+    /**
+     * What this face is a copy of. Two faces with one key are congruent, and `order`
+     * lines their corners up: corner `order[i]` of each is the same corner. A reversed
+     * order is a mirror image. This is what lets a film be solved once and reused.
+     */
+    key: string;
+    order: number[];
 }
 
 export interface DualRoof {
@@ -41,54 +50,81 @@ export interface DualRoof {
     edges: [number, number][];
     /** the folds inside bent faces, as pairs of `centers` */
     creases: [number, number][];
+    /** how many levels the centers lie on: two for Penrose, three off it */
+    terraces: number;
 }
 
-/** The eight Penrose vertex stars, in units of 36°, read round from the least. */
-const MIDDLE: Record<string, DualKind> = {
-    "334": "triangle", "22222": "pentagon",
-    "12133": "five", "112222": "six", "1121122": "seven",
+/**
+ * The flat faces that have a name, by the rhomb angles round the vertex in units of 36°,
+ * read from the least. Sixteen stars can occur over all Σγ and seven are Penrose's; any
+ * other than these is called by its number of sides.
+ */
+const SHAPES: Record<string, DualKind> = {
+    "334": "triangle", "244": "golden", "2224": "rhombus", "1333": "rhombus",
+    "1243": "square", "22222": "pentagon", "1111111111": "decagon",
+};
+const SIDES: Record<number, DualKind> = {
+    5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine",
 };
 const EXTREME: Record<string, DualKind> = {
     "22222": "star", "2224": "boat", "244": "diamond",
 };
-const BENT: ReadonlySet<DualKind> = new Set<DualKind>(["five", "six", "seven"]);
 
-/** The least reading of a cycle, over every start and both directions. */
-function canonical(code: number[]): string {
-    let best = "";
-    for (const c of [code, [...code].reverse()]) {
-        for (let i = 0; i < c.length; i++) {
-            const s = [...c.slice(i), ...c.slice(0, i)].join("");
-            if (!best || s < best) best = s;
+/** The least reading of a cycle, over every start and both directions, and its order. */
+function canonical(word: string[]): { key: string; order: number[] } {
+    const n = word.length;
+    let key = "", order: number[] = [];
+    for (const step of [1, n - 1]) {
+        for (let s = 0; s < n; s++) {
+            const o = word.map((_, i) => (s + i * step) % n);
+            const k = o.map((i) => word[i]).join(" ");
+            if (!key || k < key) { key = k; order = o; }
         }
     }
-    return best;
+    return { key, order };
 }
 
 /**
- * Crease a bent face into flat panels.
+ * Crease a bent face into flat panels: **the fewest there can be, and among those the
+ * shortest creases**.
  *
- * Every rhomb center is at index 2 or 3, so a face's corners lie on two level terraces.
- * One terrace gives a level panel. Each run of corners on the other is joined to its two
- * neighbors, giving the slopes. For five and six sides the level panel is the terrace
- * holding four corners, a trapezoid. For seven it is the terrace holding three, a
- * golden triangle, with two equal trapezoids beside it — the choice DUAL-ROOF.md calls A.
+ * Every way of cutting it with diagonals is tried, which for ten corners is nothing, and
+ * is done once per kind of face. The rule gives a level trapezoid with one slope at five
+ * and six Penrose sides. At seven it picks the level golden triangle between two equal
+ * trapezoids, which is what DUAL-ROOF.md calls A.
  */
-function crease(upper: boolean[]): number[][] {
-    const n = upper.length;
-    const ups = upper.filter(Boolean).length;
-    const level = n === 7 ? ups < n - ups : ups > n - ups;
-    const on = (i: number) => upper[i % n] === level;
-    const panels = [upper.map((_, i) => i).filter(on)];
-    for (let i = 0; i < n; i++) {
-        if (!on(i) || on(i + 1)) continue;
-        const run = [i];
-        let j = i + 1;
-        while (!on(j)) run.push(j++ % n);
-        run.push(j % n);
-        panels.push(run);
-    }
-    return panels;
+function crease(c: readonly V3[]): number[][] {
+    const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const isFlat = (p: number[]): boolean => {
+        if (p.length === 3) return true;
+        const N = cross(sub(c[p[1]], c[p[0]]), sub(c[p[2]], c[p[0]]));
+        return p.slice(3).every((i) => {
+            const v = sub(c[i], c[p[0]]);
+            return Math.abs(v[0] * N[0] + v[1] * N[1] + v[2] * N[2]) < 1e-7;
+        });
+    };
+    // best[p]: the least [panels, total crease length] for the polygon p, and how
+    const memo = new Map<string, { count: number; length: number; panels: number[][] }>();
+    const best = (p: number[]): { count: number; length: number; panels: number[][] } => {
+        const k = p.join();
+        const had = memo.get(k);
+        if (had) return had;
+        let out = { count: Infinity, length: Infinity, panels: [] as number[][] };
+        if (isFlat(p)) out = { count: 1, length: 0, panels: [p] };
+        else for (let i = 0; i < p.length; i++) for (let j = i + 2; j < p.length; j++) {
+            if (i === 0 && j === p.length - 1) continue;
+            const a = best(p.slice(i, j + 1)), b = best([...p.slice(j), ...p.slice(0, i + 1)].sort((x, y) => x - y));
+            const count = a.count + b.count;
+            const length = a.length + b.length + Math.hypot(...sub(c[p[i]], c[p[j]]));
+            if (count < out.count || (count === out.count && length < out.length - 1e-9)) {
+                out = { count, length, panels: [...a.panels, ...b.panels] };
+            }
+        }
+        memo.set(k, out);
+        return out;
+    };
+    return best(c.map((_, i) => i)).panels;
 }
 
 /**
@@ -105,7 +141,7 @@ export function dualRoof(d: RoofData): DualRoof {
         return c;
     });
 
-    // the terrace each center lies on: its rhomb's middle index, 2 or 3
+    // the terrace each center lies on: its rhomb's middle index, 2 or 3, or 4 off Penrose
     const terrace = d.faces.map((f) => Math.round(f.vids.reduce((a, v) => a + d.indexAt(v), 0) / 4));
     let lower = Infinity, upper = -Infinity;
     for (const t of terrace) {
@@ -139,6 +175,8 @@ export function dualRoof(d: RoofData): DualRoof {
     const faces: DualFace[] = [];
     const edges = new Map<string, [number, number]>();
     const creases: [number, number][] = [];
+    const penrose = upper - lower < 2;
+    const creased = new Map<string, number[][]>();
 
     for (const [vid, ws] of wedges) {
         // walk edge to edge; a full circle is what "interior" means
@@ -150,30 +188,40 @@ export function dualRoof(d: RoofData): DualRoof {
         if (ring.length !== ws.length || ring[ring.length - 1].to !== ws[0].from) continue;
         if (ring.reduce((a, w) => a + w.tenths, 0) !== 10) continue;
 
-        // An extreme stands outside both terraces, a middle vertex between them. Having
-        // every neighbor on one side is not enough: the `pentagon` at index 2 or 3 has
-        // that too, and it is not the center of a rhomb group.
-        const index = d.indexAt(vid);
-        const code = canonical(ring.map((w) => w.tenths));
-        const kind = (index < lower || index > upper ? EXTREME : MIDDLE)[code];
-        // Not one of Penrose's eight: refuse rather than draw something unnamed.
-        if (!kind) throw new Error(`vertex ${vid}: star ${code} at index ${index} is not a Penrose vertex`);
-
         const corners = ring.map((w) => w.face);
-        const flat = !BENT.has(kind);
-        const panels = flat
-            ? [corners.map((_, i) => i)]
-            : crease(corners.map((c) => terrace[c] === upper));
-        faces.push({ vid, kind, corners, flat, panels });
-
         const n = corners.length;
+        const low = Math.min(...corners.map((c) => terrace[c]));
+        const { key, order } = canonical(ring.map((w) => `${w.tenths}${"abc"[terrace[w.face] - low] ?? "?"}`));
+        const code = canonical(ring.map((w) => String(w.tenths))).key.replaceAll(" ", "");
+        // A Penrose extreme stands outside both terraces, a middle vertex between them.
+        // Having every neighbor on one side is not enough: the `pentagon` at index 2 or
+        // 3 has that too, and it is not the center of a rhomb group.
+        const index = d.indexAt(vid);
+        const extreme = penrose && (index < lower || index > upper);
+        const kind = (extreme ? EXTREME[code] : SHAPES[code]) ?? SIDES[n];
+        if (!kind) throw new Error(`vertex ${vid}: no name for star ${code} at index ${index}`);
+
+        let p = creased.get(key);
+        if (!p) creased.set(key, (p = crease(order.map((i) => centers[corners[i]]))));
+        // back from the shared order to this face's own, still counter-clockwise
+        const mirrored = (order[0] + 1) % n !== order[1];
+        const panels = p.map((q) => (mirrored ? [...q].reverse() : q).map((i) => order[i]));
+        const flat = panels.length === 1;
+        faces.push({ vid, kind, corners, flat, panels, key, order });
+
         for (let i = 0; i < n; i++) {
             const a = corners[i], b = corners[(i + 1) % n];
             edges.set(a < b ? `${a}|${b}` : `${b}|${a}`, a < b ? [a, b] : [b, a]);
         }
-        // Every slope is hinged on the level panel along the one side its run does not
-        // cover, so its creases are its two ends.
-        for (const p of panels.slice(1)) creases.push([corners[p[0]], corners[p[p.length - 1]]]);
+        const folds = new Set<string>();
+        for (const p of panels) for (let i = 0; i < p.length; i++) {
+            const a = p[i], b = p[(i + 1) % p.length];
+            if ((a + 1) % n === b || (b + 1) % n === a) continue;
+            const k = a < b ? `${a}|${b}` : `${b}|${a}`;
+            if (folds.has(k)) continue;
+            folds.add(k);
+            creases.push([corners[a], corners[b]]);
+        }
     }
-    return { centers, faces, edges: [...edges.values()], creases };
+    return { centers, faces, edges: [...edges.values()], creases, terraces: upper - lower + 1 };
 }

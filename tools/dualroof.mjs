@@ -9,6 +9,7 @@
 import { pentaPatch } from "../dist/pentapatch.js";
 import { buildRoof } from "../dist/roofgeom.js";
 import { dualRoof } from "../dist/dualroof.js";
+import { solveFilm } from "../dist/film.js";
 import * as G from "../dist/geometry.js";
 
 let bad = 0;
@@ -46,7 +47,7 @@ const least = (a) => {
 };
 const areaXY = (p) => p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - a[1] * b[0]; }, 0) / 2;
 
-function check(name, d, { disc = true, shares = false } = {}) {
+function check(name, d, { disc = true, shares = false, off = false } = {}) {
     const D = dualRoof(d);
     const count = {};
     let worst = 0;
@@ -66,8 +67,10 @@ function check(name, d, { disc = true, shares = false } = {}) {
             const angles = q.map((a, i) => { const x = sub(q[(i + m - 1) % m], a), y = sub(q[(i + 1) % m], a); return Math.round(deg(Math.acos(dot(x, y) / len(x) / len(y)))); });
             return [least(angles), deg(Math.acos(Math.min(1, u[2])))];
         });
+        got.sort((a, b) => a[1] - b[1]);
         const want = WANT[f.kind];
-        if (got.length !== want.length || got.some(([a, t], i) => a !== want[i][0] || Math.abs(t - want[i][1]) > 1e-2))
+        if (off) { if (f.flat === ["five", "six", "seven", "eight", "nine"].includes(f.kind)) fail(`${name}: a ${f.kind} with ${f.corners.length} sides is ${f.flat ? "flat" : "bent"}`); }
+        else if (got.length !== want.length || got.some(([a, t], i) => a !== want[i][0] || Math.abs(t - want[i][1]) > 1e-2))
             fail(`${name}: ${f.kind} creases to ${JSON.stringify(got)}`);
         const parts = f.panels.reduce((s, p) => s + areaXY(p.map((i) => c[i])), 0);
         if (Math.abs(parts - areaXY(c)) > 1e-9) fail(`${name}: ${f.kind} panels do not tile it`);
@@ -75,7 +78,7 @@ function check(name, d, { disc = true, shares = false } = {}) {
     if (worst > 1e-9) fail(`${name}: a panel is out of plane by ${worst.toExponential(1)}`);
 
     // star, boat and diamond are the rhomb groups, and only they are
-    for (const f of D.faces) {
+    if (!off) for (const f of D.faces) {
         const g = new Set(f.corners.map((i) => d.faces[i].group));
         const want = { star: "Pe5", boat: "Pe3", diamond: "Pe1" }[f.kind];
         if (want && (g.size !== 1 || !g.has(want))) fail(`${name}: a ${f.kind} is round group ${[...g]}`);
@@ -83,10 +86,11 @@ function check(name, d, { disc = true, shares = false } = {}) {
 
     // two terraces, 1/√5 apart
     const z = [...new Set(D.centers.map((c) => c[2].toFixed(7)))].map(Number).sort((a, b) => a - b);
-    if (z.length !== 2 || Math.abs(z[1] - z[0] - 1 / Math.sqrt(5)) > 1e-6) fail(`${name}: centers at heights ${z}`);
+    // a sum a hair off a whole number may show only two in a small patch
+    if (!(off ? z.length === 3 || z.length === 2 : z.length === 2) || D.terraces !== z.length || z.some((v, i) => i && Math.abs(v - z[i - 1] - 1 / Math.sqrt(5)) > 1e-6)) fail(`${name}: centers at heights ${z}`);
 
     // creases are φL long
-    for (const [a, b] of D.creases) if (Math.abs(len(sub(D.centers[a], D.centers[b])) - PHI * L) > 1e-9) fail(`${name}: a crease is ${len(sub(D.centers[a], D.centers[b]))}`);
+    if (!off) for (const [a, b] of D.creases) if (Math.abs(len(sub(D.centers[a], D.centers[b])) - PHI * L) > 1e-9) fail(`${name}: a crease is ${len(sub(D.centers[a], D.centers[b]))}`);
     const folds = D.faces.reduce((s, f) => s + f.panels.length - 1, 0);
     if (folds !== D.creases.length) fail(`${name}: ${D.creases.length} creases for ${folds} folds`);
 
@@ -114,6 +118,47 @@ for (const [n, gamma] of Object.entries(GAMMAS)) {
     check(`${n} r40`, pentaPatch({ gamma, radius: 40 }), { shares: true });
     check(`${n} r12 flipped`, pentaPatch({ gamma, radius: 12, flip: true }));
 }
+console.log("\noff Penrose: three terraces, and every star has a name");
+for (const [n, gamma] of Object.entries({ "sun*": Array(5).fill(0.1), "star*": Array(5).fill(0.3), flower: Array(5).fill(0.5) })) {
+    const D = check(`${n} r24`, pentaPatch({ gamma, radius: 24 }), { off: true });
+    if (D.terraces !== 3) fail(`${n}: ${D.terraces} terraces`);
+    const c = {};
+    for (const f of D.faces) c[f.kind] = (c[f.kind] ?? 0) + 1;
+    console.log("   " + Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join("  "));
+}
+// a spread of sums, from a seeded walk so a failure can be found again
+let seed = 7;
+const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+for (let i = 0; i < 12; i++) check(`random ${i}`, pentaPatch({ gamma: Array.from({ length: 5 }, () => Math.round((rand() * 2 - 1) * 1e4) / 1e4), radius: 14 }), { off: true });
+
+// The soap film: one solve per key, less area than the creases, and every face with that
+// key really is the same shape in that order.
+{
+    console.log("\nfilm                     corners  creased    film   saved");
+    const films = new Map(), key = new Map();
+    for (const gamma of [GAMMAS.sun, GAMMAS.star, Array(5).fill(0.1), Array(5).fill(0.5), [0.13, 0.27, -0.31, 0.08, 0.07]]) for (const flip of [false, true]) {
+        const D = dualRoof(pentaPatch({ gamma, radius: 16, flip }));
+        for (const f of D.faces) {
+            if (f.flat) continue;
+            const c = f.order.map((i) => D.centers[f.corners[i]]);
+            const dist = c.flatMap((a, i) => c.slice(i + 1).map((b) => len(sub(a, b))));
+            const had = key.get(f.key);
+            if (!had) {
+                key.set(f.key, dist);
+                const back = f.order.map((_, i) => f.order.indexOf(i));
+                films.set(f.key, [f.kind, solveFilm(c, f.panels.map((p) => p.map((i) => back[i])), 6)]);
+            } else if (had.some((v, i) => Math.abs(v - dist[i]) > 1e-9)) fail(`two ${f.kind} faces share the key ${f.key} and differ`);
+        }
+    }
+    for (const [k, [kind, F]] of films) {
+        if (!(F.filmArea < F.creasedArea - 1e-6)) fail(`${k}: the film saves nothing`);
+        const twoD = areaXY(F.corners);
+        if (F.filmArea < Math.abs(twoD)) fail(`${k}: less area than its own shadow`);
+        console.log(`${k.padEnd(30)} ${kind.padEnd(6)} ${F.creasedArea.toFixed(4)}  ${F.filmArea.toFixed(4)}  ${(100 * (1 - F.filmArea / F.creasedArea)).toFixed(1)}%`);
+    }
+    console.log(`${films.size} films to solve in all`);
+}
+
 check("decagon, open", pentaPatch({ gamma: [0, 0, 0, 0, 0], radius: 12, openSingular: true }), { disc: false });
 check("couple, open", pentaPatch({ gamma: [0, 0, 0.5, 0.5, 0], radius: 12, openSingular: true }), { disc: false });
 for (const [label, gen] of [["Pe5", 3], ["Deca", 3], ["Sun", 3], ["Star", 3]]) {

@@ -141,7 +141,17 @@ for (const [name, gamma] of [["sun", SUN], ["star", STAR], ["jiggle", GAMMA_JIGG
         console.log(`${name.padEnd(9)} ${String(penroseSum(gamma)).padStart(4)} ${String(radius).padStart(7)} ${String(d.faces.length).padStart(7)}   ${d.idxLo}..${d.idxHi}  ${`${n.Pe5}/${n.Pe3}/${n.Pe1}`.padEnd(26)} ${l}`);
     }
 }
-if (pentaPatch({ gamma: [0.1, 0.2, 0, 0, 0], radius: 6 })) fail("a non-integer sum returned a patch");
+
+// 6b · off Penrose the index has a fifth level and there are no groups
+for (const [name, gamma] of [["sun*", Array(5).fill(0.1)], ["star*", Array(5).fill(0.3)], ["flower", Array(5).fill(0.5)], ["generic", [0.13, 0.27, -0.31, 0.08, 0.07]], ["negative", Array(5).fill(-0.1)]]) {
+    const d = pentaPatch({ gamma, radius: 20 });
+    if (!d) { fail(`${name}: no patch`); continue; }
+    const l = loops(d);
+    if (d.idxLo !== 1 || d.idxHi !== 5) fail(`${name}: index ${d.idxLo}..${d.idxHi}, expected 1..5`);
+    if (l !== 1 || d.singular) fail(`${name}: ${l} rim loops, ${d.singular} concurrences`);
+    if (d.faces.some((f) => f.group)) fail(`${name}: a rhomb claims a group`);
+    console.log(`${name.padEnd(9)} sum ${gamma.reduce((a, b) => a + b, 0).toFixed(2)}  ${d.faces.length} rhombi  index ${d.idxLo}..${d.idxHi}`);
+}
 
 // 7 · the seeds are in there, rhomb for rhomb and group for group. This is what NOTES
 // said a pentagrid could not do.

@@ -56,6 +56,11 @@ for (const page of html) {
     }
 }
 
+// 4 · one menu. Every page carries its own copy, so every copy has to be the same one.
+const menuOf = (page) => (/<nav>[\s\S]*?<\/nav>/.exec(readFileSync(page, "utf8"))?.[0] ?? "").replace(/ aria-current="page"/g, "");
+const menu = menuOf("index.html");
+for (const page of html) if (menuOf(page) !== menu) fail(`${page}: its menu is not the one on index.html`);
+
 console.log(`${views} pages open a roof view · ${ids} element ids checked across ${html.length} pages`);
 console.log(bad === 0 ? "all checks passed" : `${bad} FAILURES`);
 process.exit(bad === 0 ? 0 : 1);

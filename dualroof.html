@@ -31,6 +31,7 @@
     #view canvas:active { cursor: grabbing; }
     #status { display: block; margin: 10px 0 0; line-height: 1.5; }
     .bar input[type=number] { width: 64px; font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid #ccc; border-radius: 4px; }
+    .bar .cap { font-size: 12px; color: var(--ink-soft); }
     #status.held { color: #a5381f; }
     #legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; font-size: 13px; color: var(--ink-soft); }
     #legend i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border: 1px solid #0003; border-radius: 2px; vertical-align: -1px; }
@@ -69,12 +70,14 @@
 
 <div class="bar">
     <span class="checks" id="patches"></span>
+    <span class="checks" id="anti"><span class="cap">Anti-Penrose</span></span>
     <label>Radius <input type="number" id="radius" min="6" max="40" step="1"></label>
     <span class="checks" id="reticulum-buttons"></span>
 </div>
 <div class="bar">
     <label>Dual roof <input type="range" id="dual" min="0" max="1" step="0.05"></label>
     <label>Original roof <input type="range" id="roof" min="0" max="1" step="0.05"></label>
+    <label title="1 creases the bent faces into flat panels, 0 lets each settle into the surface of least area">Sharpness <input type="range" id="sharp" min="0" max="1" step="0.05"></label>
     <label>Palette <select id="palette"></select></label>
     <span class="checks">
         <label><input type="checkbox" id="edges"> edges</label>
@@ -101,19 +104,27 @@
 </p>
 <p>
     About a third of the faces do not lie flat. They are the green ones, with five, six or
-    seven sides, and each is <strong>creased</strong> along the red lines into two or three
-    flat panels, all of them trapezoids and triangles.
+    seven sides, and at full <strong>sharpness</strong> each is creased along the red lines
+    into two or three flat panels, all of them trapezoids and triangles. Turn the sharpness
+    down and the creases melt. At zero each bent face is a <strong>soap film</strong>, the
+    surface of least area that spans its outline.
 </p>
 <p>
     Every rhomb center is at one of just two heights, so the whole dual roof is
     <strong>two terraces and the slopes between them</strong>.
 </p>
 <p>
+    <strong>Anti-Penrose</strong> is what the same grid makes when its five offsets add to a
+    half instead of a whole number. The tiles are the same two rhombs, but there are no
+    stars, boats and diamonds to group them into. The dual roof gains a third terrace, and
+    new faces with it: squares, bent faces of up to nine sides, and a flat decagon wherever
+    ten thin rhombs make a flower.
+</p>
+<p>
     The patch comes from the <strong>reticulum</strong>, the pentagrid's five offsets, and
     a radius counted in rhomb edges. Slide an axis and the tiling changes under you. Its
-    presets include some this page cannot draw, where three grid lines meet or the offsets
-    do not add to a whole number. Then the last good patch stays up and the line under the
-    picture says why.
+    presets include some this page cannot draw, where three grid lines meet. Then the last
+    good patch stays up and the line under the picture says why.
 </p>
 
 </div>

@@ -85,8 +85,9 @@ export const GAMMA_JIGGLE: readonly number[] = [0, 0.001, -0.001, -0.001, 0.001]
 /**
  * Σγ as the whole number it has to be, or null when it is not one.
  *
- * Penrose tilings are the integer sums. Off them the index runs over five levels, the
- * extremes stop being 1 and 4, and nothing below that depends on either holds.
+ * Penrose tilings are the integer sums, and their index runs 1 to 4. Off them it runs
+ * 1 to 5: a rhomb can stand at 2-3-4 with no extreme corner, so there are no rhomb
+ * groups. Half-integer sums are the class Jake calls anti-Penrose.
  */
 export function penroseSum(gamma: readonly number[]): number | null {
     const s = gamma.reduce((a, b) => a + b, 0);
@@ -111,12 +112,14 @@ const vkey = (x: number, y: number) => `${Math.round(x * KEY)},${Math.round(y * 
  * decagon-finding, skewb-finding, readings and drawing all go through `d.faces` and
  * `d.point`, and none of them has to know where the rhombi came from.
  *
- * Null for a non-integer Σγ, which is not a Penrose tiling, and for an empty patch.
+ * Any Σγ will do. Null for an empty patch.
  */
 export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
     const gamma = o.gamma ?? GAMMA_SINGULAR;
-    const shift = penroseSum(gamma);
-    if (shift === null) return null;
+    const penrose = penroseSum(gamma);
+    /** ΣK runs strictly between Σγ and Σγ + 5, so this puts the lowest index at 1 */
+    const shift = penrose ?? Math.floor(gamma.reduce((a, b) => a + b, 0));
+    const top = penrose === null ? 5 : 4;
     const win = o.window ?? (o.radius === undefined ? 8 : Infinity);
     const flip = o.flip ?? false;
     const vscale = o.vscale ?? 1;
@@ -150,7 +153,7 @@ export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
     // every index by it, so sun (Σγ = 1) runs 2…5 and star (Σγ = 2) runs 3…6 as built.
     // This read them raw once, and dropped half of one and all of the other.
     const height = (K: number[]) => vertexIndex(K) - shift;
-    const legal = win_ok.filter((t) => t.kTuples.every((K) => height(K) >= 1 && height(K) <= 4));
+    const legal = win_ok.filter((t) => t.kTuples.every((K) => height(K) >= 1 && height(K) <= top));
 
     // ── concurrences ──────────────────────────────────────────────
     // Two crossings at one point mean three lines through it. Found by sorting on x
@@ -179,7 +182,7 @@ export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
         return vkey(t.vertices[i][0], t.vertices[i][1]);
     };
     const round = new Map<string, [number, number]>();
-    for (const t of whole) {
+    if (penrose !== null) for (const t of whole) {
         const k = extreme(t);
         const c = round.get(k) ?? [0, 0];
         c[t.thick ? 0 : 1]++;
@@ -251,7 +254,8 @@ export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
             thick: t.thick,
             // "" only where the group itself is incomplete: at a hole, or at the rim of
             // a line-number window, which has no margin to count in.
-            group: GROUP_OF[round.get(extreme(t))!.join()] ?? "",
+            // Off Penrose there are no groups at all.
+            group: penrose === null ? "" : GROUP_OF[round.get(extreme(t))!.join()] ?? "",
             pair: [Math.min(t.j, t.k), Math.max(t.j, t.k)] as [number, number],
             dirs: [d0, d1] as [number, number],
         };

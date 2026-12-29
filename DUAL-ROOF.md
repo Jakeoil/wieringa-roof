@@ -1,6 +1,7 @@
 # The dual roof
 
-The page is built, creased; the soap film is not. Numbers come from `tools/probes/dualroof.mjs`, run on
+The page is built, creases and soap film both. What is next starts at
+"Next: sticks and balls". Numbers come from `tools/probes/dualroof.mjs`, run on
 three reticulum patches (sun, star, deca) of about 8,500 vertices each.
 
 ## The idea (Jake, 2026-12-28)
@@ -84,7 +85,9 @@ and no generation. The radius is pentagrid's own decagon trim. A radius of 20 is
 star / boat / diamond palette, so a pentagon, rhombus and golden triangle match the
 groups they sit on.
 
-**Bent faces: a cheap option and an expensive one** (Jake, 2026-12-28), on one switch.
+**Bent faces: a cheap option and an expensive one** (Jake, 2026-12-28), on one
+**sharpness** slider (Jake, 2026-12-29): 1 is creased, 0 is the film, and between them each
+point's height is a blend of the two. `src/film.ts`.
 
 - **Creased** (cheap, the default): the flat panels tabled above. Seven-sided faces use
   A, which keeps a golden triangle, a shape the roof already has. Can be cut from paper.
@@ -94,7 +97,7 @@ groups they sit on.
 
 The film needs no solving per face. There are three bent outlines, so each is solved
 once: triangulate it, hold the boundary, and move the interior points until the area
-stops falling. Every copy is then that mesh turned, moved or reflected. The cost is in
+stops falling. The film saves 3 to 8 percent of the creased area on Penrose's three. Every copy is then that mesh turned, moved or reflected. The cost is in
 triangles drawn, so the mesh density should drop as the radius grows. Each face is its
 own film on its own frame; this is not one foam, and films meeting along a shared edge
 do not meet at Plateau's 120°.
@@ -133,8 +136,9 @@ at 2/5 each, Deca 610 of 610 at (0, 1, −1, −1, 1)/1000.
 4. **Done.** The reticulum on the page, with buttons for sun, star and cartwheel (`deca`).
    Singular presets are avoided for now (Jake, 2026-12-29): the last good patch is held.
 5. **Done.** Color, opacity and saved settings.
-6. The soap film: solve the three outlines in `src/dualroof.ts`, check in
-   `tools/dualroof.mjs` that each has less area than its creased version, add the switch.
+6. **Done.** The soap film, checked in `tools/dualroof.mjs` to have less area than the
+   creased version of the same face.
+7. **Done.** Any regular Σγ, with the anti-Penrose presets.
 
 ## Open
 
@@ -142,6 +146,92 @@ at 2/5 each, Deca 610 of 610 at (0, 1, −1, −1, 1)/1000.
    Avoided for now. Leaving a hole was the first idea, but it is many holes, not one:
    within radius 12 the decagon grid has 71 concurrences, strung along its five lines.
    Opening them all leaves the dual roof in ten separate sectors.
-2. **Non-integer Σγ.** Later. Until then the page keeps the last good patch and says why.
-   A first look at one such class found new stars, including a ten-sided flat face, and
-   centers on three levels instead of two.
+
+## Anti-Penrose — **done**
+
+Σγ half way between whole numbers. Presets, as they read on the dials: **sun\*** 100,
+**star\*** 300, **flower** 500 on every axis.
+
+The index runs 1 to 5, so rhomb centers lie at 2, 3 and 4 and there are **three
+terraces**. A rhomb at 2-3-4 has no extreme corner, so there are no stars, boats or
+diamonds. More faces are flat than in Penrose, about 85 percent against 67. The new flat
+ones are a **square** tilted 31.7° and a level regular **decagon** of side S, one for each
+flower of ten thin rhombs. The new bent ones have up to nine sides.
+
+Any other regular γ works too. Over all of them the same sixteen vertex stars turn up as
+in pentagrid's `vertexenv.ts`. When Σγ is a hair off a whole number, a small patch shows only two terraces and
+is drawn as the Penrose patch it is.
+
+## Next: sticks and balls (Jake, 2026-12-29)
+
+Two independent sets, one for each roof, each switched separately from the surfaces.
+
+**Dual roof.** As on the Exceptional page: black balls at the corners, colored sticks
+along the edges, chosen separately.
+
+**A stick takes the color of its gridline.** This is more than a coloring. Two rhombs that
+share an edge are neighboring crossings on one gridline, so **every edge of the dual roof
+is a piece of one gridline and every corner is a crossing**. The dual roof is the
+pentagrid itself, bent into space: a chain of same-colored sticks is one grid line. Color
+by the shared roof edge's family, using the reticulum's five colors, which are already
+the ones on its axes. (`goldenview.ts` already has this choice for its own sticks, under
+"parallel" and "perpendicular".)
+
+**Original roof.** Balls at its vertices, which stand above or below the dual's faces.
+One menu: none, colored, numbered with the index, lettered with the vertex star.
+The sixteen letters are pentagrid's `VE_CODE` (D Q K L M J R S T U V W X Y Z \*), which
+needs `vertexenv` published from its `lib/` or a copy here. Color by index.
+
+Build order: sticks with gridline colors, dual balls, roof balls, then numbers and letters.
+Numbers and letters want one small texture per glyph, not one per ball.
+
+## Next: families and roads
+
+The level faces join edge to edge into **roads** along each terrace. Options to come: one
+color per terrace, a brighter road, and isoglosses on the slopes only, where they are
+level lines. To measure first: whether each terrace is one connected road or many, and
+how that changes off Penrose.
+
+## Next: grow
+
+pentagrid's law, already vendored in `lib/grow.js`, has two numbers. **Grow** takes each
+tile from a dot on its crossing to full size, and **fold** raises it to its index height.
+
+| what | from gridlines | common or its own |
+|---|---|---|
+| roof | tiles open from their crossings, then fold | common: grow, fold |
+| dual roof | starts as the straight grid and ends as the dual roof, its corners being the crossings | common: the same two numbers |
+| slab | the roof's growth, then thickness along the vertical axis | its own third number |
+
+Common to all three: γ, radius, grow, fold, sticks, families. Only the roof has rhomb
+groups, isoglosses on rhombs and indexes on its vertices. Only the dual has terraces and
+sharpness. The bent faces' films are solved at full height, so while folding they need
+either a rescaled film, which is slightly wrong, or a film solved per step.
+
+## Next: heptagrid
+
+Seven families in place of five. Measured in `tools/probes/dualhepta.mjs`, about 2,800
+faces each, every offset equal:
+
+| | five, 1/5 each | seven, 1/7 to 1/2 each |
+|---|---|---|
+| rhomb shapes | 2 | 3 |
+| index levels | 4 | 6 or 7 |
+| terraces | 2 | 4 or 5 |
+| vertex stars seen | 7 | 38 to 48 |
+| most sides on a face | 7 | 7 to 14 |
+| flat faces | 68% | 74 to 80% |
+
+So the dual roof carries over, with **more of it flat, not less**, and more terraces. What
+does not carry over:
+
+- **No golden rhomb.** Three shapes cannot be lifted to one congruent rhomb by a common
+  rise, so the height is a free choice and becomes a slider. Flatness does not depend on it.
+- **No icosidodecahedron**, no star, boat and diamond, and no named patches except the
+  uniform ones.
+- **The generator assumes five** in its lift, its scale and its trim. `dualroof.ts` assumes
+  angles in units of 36° and its table of names; its creasing and the film do not.
+
+The reticulum already takes seven (`grow7.html` uses it). Order: a seven-family generator
+beside `pentaPatch`, `dualRoof` with the unit angle as an argument, then a five/seven
+switch on this page or a page of its own.
