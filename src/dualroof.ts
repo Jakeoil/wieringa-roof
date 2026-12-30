@@ -21,13 +21,15 @@ import type { V3 } from "./solids.js";
 export type DualKind =
     | "star" | "boat" | "diamond"
     | "triangle" | "golden" | "rhombus" | "square" | "pentagon" | "decagon"
-    | "five" | "six" | "seven" | "eight" | "nine";
+    | "five" | "six" | "seven" | "eight" | "nine"
+    // by number of sides, on a heptagrid
+    | "three" | "four" | "ten" | "eleven" | "twelve" | "thirteen" | "fourteen";
 
 export interface DualFace {
     /** the roof vertex this face stands for */
     vid: number;
     kind: DualKind;
-    /** the rhomb angles round the vertex in units of 36°, read from the least */
+    /** the rhomb angles round the vertex in units of π/n, read from the least */
     star: string;
     /** corners in order, counter-clockwise from above, as positions in `RoofData.faces` */
     corners: number[];
@@ -61,7 +63,7 @@ export interface DualRoof {
     families: number[];
     /** the folds inside bent faces, as pairs of `centers` */
     creases: [number, number][];
-    /** how many levels the centers lie on: two for Penrose, three off it */
+    /** how many levels the centers lie on: n − 3 when Σγ is whole, n − 2 when not */
     terraces: number;
 }
 
@@ -76,6 +78,8 @@ const SHAPES: Record<string, DualKind> = {
 };
 const SIDES: Record<number, DualKind> = {
     5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine",
+    // from here only a heptagrid's, which has no named shapes at all
+    3: "three", 4: "four", 10: "ten", 11: "eleven", 12: "twelve", 13: "thirteen", 14: "fourteen",
 };
 const EXTREME: Record<string, DualKind> = {
     "22222": "star", "2224": "boat", "244": "diamond",
@@ -141,8 +145,10 @@ function crease(c: readonly V3[]): number[][] {
 /**
  * The dual of a roof. A vertex gets a face only when its rhombi close up round it, so
  * the rim of the patch and the edge of a hole get none.
+ *
+ * `families` is how many the grid has. Every rhomb angle is a multiple of π over it.
  */
-export function dualRoof(d: RoofData): DualRoof {
+export function dualRoof(d: RoofData, families = 5): DualRoof {
     const centers: V3[] = d.faces.map((f) => {
         const c: V3 = [0, 0, 0];
         for (const v of f.vids) {
@@ -152,7 +158,7 @@ export function dualRoof(d: RoofData): DualRoof {
         return c;
     });
 
-    // the terrace each center lies on: its rhomb's middle index, 2 or 3, or 4 off Penrose
+    // the terrace each center lies on: its rhomb's middle index
     const terrace = d.faces.map((f) => Math.round(f.vids.reduce((a, v) => a + d.indexAt(v), 0) / 4));
     let lower = Infinity, upper = -Infinity;
     for (const t of terrace) {
@@ -162,7 +168,7 @@ export function dualRoof(d: RoofData): DualRoof {
 
     // The rhombi at each vertex, with the edge it is entered by and the one it is left
     // by, both going counter-clockwise from above.
-    interface Wedge { face: number; from: number; to: number; tenths: number }
+    interface Wedge { face: number; from: number; to: number; units: number }
     const wedges = new Map<number, Wedge[]>();
     d.faces.forEach((f, face) => {
         for (let i = 0; i < 4; i++) {
@@ -175,7 +181,7 @@ export function dualRoof(d: RoofData): DualRoof {
                 face,
                 from: turn > 0 ? a : b,
                 to: turn > 0 ? b : a,
-                tenths: Math.round((Math.abs(turn) * 5) / Math.PI),
+                units: Math.round((Math.abs(turn) * families) / Math.PI),
             };
             const at = wedges.get(f.vids[i]);
             if (at) at.push(wedge);
@@ -186,7 +192,7 @@ export function dualRoof(d: RoofData): DualRoof {
     const faces: DualFace[] = [];
     const edges = new Map<string, [number, number, number]>();
     const creases: [number, number][] = [];
-    const penrose = upper - lower < 2;
+    const penrose = families === 5 && upper - lower < 2;
     const creased = new Map<string, number[][]>();
 
     for (const [vid, ws] of wedges) {
@@ -197,19 +203,19 @@ export function dualRoof(d: RoofData): DualRoof {
             ring.push(w);
         }
         if (ring.length !== ws.length || ring[ring.length - 1].to !== ws[0].from) continue;
-        if (ring.reduce((a, w) => a + w.tenths, 0) !== 10) continue;
+        if (ring.reduce((a, w) => a + w.units, 0) !== 2 * families) continue;
 
         const corners = ring.map((w) => w.face);
         const n = corners.length;
         const low = Math.min(...corners.map((c) => terrace[c]));
-        const { key, order } = canonical(ring.map((w) => `${w.tenths}${"abc"[terrace[w.face] - low] ?? "?"}`));
-        const code = canonical(ring.map((w) => String(w.tenths))).key.replaceAll(" ", "");
+        const { key, order } = canonical(ring.map((w) => `${w.units}${"abcdefg"[terrace[w.face] - low] ?? "?"}`));
+        const code = canonical(ring.map((w) => String(w.units))).key.replaceAll(" ", "");
         // A Penrose extreme stands outside both terraces, a middle vertex between them.
         // Having every neighbor on one side is not enough: the `pentagon` at index 2 or
         // 3 has that too, and it is not the center of a rhomb group.
         const index = d.indexAt(vid);
         const extreme = penrose && (index < lower || index > upper);
-        const kind = (extreme ? EXTREME[code] : SHAPES[code]) ?? SIDES[n];
+        const kind = (extreme ? EXTREME[code] : families === 5 ? SHAPES[code] : undefined) ?? SIDES[n];
         if (!kind) throw new Error(`vertex ${vid}: no name for star ${code} at index ${index}`);
 
         let p = creased.get(key);

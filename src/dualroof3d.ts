@@ -15,7 +15,7 @@ import { FIVE_COLORS, tileFill } from "./geometry.js";
 import { paletteOptions } from "./schemes.js";
 import { createRoofView } from "./roofview.js";
 import { metalSky } from "./goldenview.js";
-import { pentaPatch, penroseSum } from "./pentapatch.js";
+import { pentaPatch, penroseSum, RISES } from "./pentapatch.js";
 import type { PentaRoof } from "./pentapatch.js";
 import { dualRoof } from "./dualroof.js";
 import type { DualFace, DualKind, DualRoof } from "./dualroof.js";
@@ -35,17 +35,30 @@ const el = <T extends HTMLElement>(id: string): T => {
 };
 
 /**
+ * How many families of gridlines: the pentagrid's five, or seven with `?n=7`.
+ *
+ * The choice is made at loading, since the reticulum, its dials and the saved settings all
+ * belong to one or the other.
+ */
+const N: 5 | 7 = new URLSearchParams(location.search).get("n") === "7" ? 7 : 5;
+const COLORS: readonly string[] = N === 5 ? FIVE_COLORS : [...FIVE_COLORS, "#2aa7a5", "#d977ae"];
+
+type Patches = ReadonlyArray<readonly [string, string, readonly number[]]>;
+const sevenths = (list: ReadonlyArray<readonly [string, number]>): Patches =>
+    list.map(([t, v]) => [t, t, Array<number>(7).fill(v)]);
+
+/**
  * The regular patches worth a button. The reticulum's own catalog has the first three,
  * and the singular ones as well. `deca` is the cartwheel: a hair off γ = 0, so
  * the cartwheel is there and every point of the grid still has only two lines through it.
  */
-const PATCHES: ReadonlyArray<readonly [string, string, readonly number[]]> = [
+const PATCHES: Patches = N === 7 ? sevenths([["1/7", 1 / 7], ["2/7", 2 / 7], ["3/7", 3 / 7]]) : [
     ["sun", "Sun", [0.2, 0.2, 0.2, 0.2, 0.2]],
     ["star", "Star", [0.4, 0.4, 0.4, 0.4, 0.4]],
     ["deca", "Cartwheel", [0, 0.001, -0.001, -0.001, 0.001]],
 ];
 /** Jake's anti-Penrose, Σγ half way between whole numbers: 100, 300 and 500 on the dials. */
-const ANTI: typeof PATCHES = [
+const ANTI: Patches = N === 7 ? sevenths([["1/14", 1 / 14], ["3/14", 3 / 14], ["5/14", 5 / 14], ["1/2", 1 / 2]]) : [
     ["sun*", "Sun*", [0.1, 0.1, 0.1, 0.1, 0.1]],
     ["star*", "Star*", [0.3, 0.3, 0.3, 0.3, 0.3]],
     ["flower", "Flower", [0.5, 0.5, 0.5, 0.5, 0.5]],
@@ -54,11 +67,13 @@ const ANTI: typeof PATCHES = [
 const MIN_RADIUS = 1;
 const MAX_RADIUS = 40;
 
-const PREFS_KEY = "wr-dualroof";
+const PREFS_KEY = N === 5 ? "wr-dualroof" : "wr-heptaroof";
 const DEFAULTS = {
     gamma: [...PATCHES[0][2]] as number[],
     name: PATCHES[0][1],
     radius: 6,
+    /** a heptagrid's only: which two of its three rhombs are made one shape */
+    rise: "low",
     /** how far both roofs have come from the grid, and how far they have risen */
     grow: 1,
     fold: 1,
@@ -99,6 +114,8 @@ const growRanges = [el<HTMLInputElement>("roofgrow"), el<HTMLInputElement>("dual
 const foldRanges = [el<HTMLInputElement>("rooffold"), el<HTMLInputElement>("dualfold")];
 const roofLinesChk = el<HTMLInputElement>("rooflines");
 const regionsChk = el<HTMLInputElement>("regions");
+const riseSel = el<HTMLSelectElement>("rise");
+const familiesSel = el<HTMLSelectElement>("families");
 const sharpRange = el<HTMLInputElement>("sharp");
 const edgesChk = el<HTMLInputElement>("edges");
 const creasesChk = el<HTMLInputElement>("creases");
@@ -125,6 +142,14 @@ const colorOf = (k: DualKind): string =>
     (k === "pentagon" && dual!.terraces > 2 ? undefined : MIDDLE[k]) ??
     tileFill("groups", paletteSel.value, false, GROUP[k]!, true);
 
+/** On a heptagrid no face has a name, so color says how many sides, and green says bent. */
+const FLAT7 = ["#f2f0ea", "#e2da86", "#9a97d6", "#e8b08f", "#8fb8de", "#d98fa6"];
+const BENT7 = ["#d3e4de", "#b7d3cb", "#8fbcb0", "#649c8f", "#437a6e", "#2b5a50"];
+const heptaColor = (f: DualFace): string => {
+    const n = f.corners.length, list = f.flat ? FLAT7 : BENT7;
+    return list[Math.min(list.length - 1, n - (f.flat ? 3 : 4))];
+};
+
 /** the rhomb roof's gray */
 const GRAY = new THREE.Color(0x8d93a5);
 
@@ -134,7 +159,7 @@ const GRAY = new THREE.Color(0x8d93a5);
  */
 function rhombColor([i, j]: readonly [number, number], level: number): THREE.Color {
     const light = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
-    const mix = new THREE.Color(FIVE_COLORS[i]).lerp(new THREE.Color(FIVE_COLORS[j]), 0.5);
+    const mix = new THREE.Color(COLORS[i]).lerp(new THREE.Color(COLORS[j]), 0.5);
     return GRAY.clone().lerp(mix.multiplyScalar(light(GRAY) / light(mix)), level);
 }
 
@@ -155,7 +180,7 @@ rv.camera.position.set(-9, 0, 11);
 
 // The library's guard steps γ off a singular point by nudging offsets, which can leave
 // Σγ off a whole number and the page giving the wrong reason. `take` refuses instead.
-const set = createGammaSet({ n: 5, sum: 1, guard: false });
+const set = createGammaSet({ n: N, sum: 1, guard: false });
 let radius = Math.min(MAX_RADIUS, Math.max(MIN_RADIUS, Math.round(prefs.radius)));
 
 let roof: PentaRoof | null = null;
@@ -177,14 +202,17 @@ let shown: number[] = [];
 function take(): void {
     const t0 = performance.now();
     const gamma = set.values();
-    const d = pentaPatch({ gamma, radius, flip: set.getHeightFlip() });
+    const d = pentaPatch({
+        gamma, radius, flip: set.getHeightFlip(),
+        rise: N === 5 ? undefined : riseSel.value === "high" ? RISES.high : RISES.low,
+    });
     if (!d) { held = "no rhombs here"; return; }
     if (d.singular) {
         held = `this γ is singular — ${d.singular} point${d.singular === 1 ? "" : "s"} where three or more grid lines meet`;
         return;
     }
     roof = d;
-    dual = dualRoof(d);
+    dual = dualRoof(d, N);
     shown = gamma;
     held = "";
     took = performance.now() - t0;
@@ -216,7 +244,7 @@ const films = new Map<string, Film>();
 const cuts = (): number => (radius <= 8 ? 12 : radius <= 14 ? 8 : radius <= 24 ? 5 : 3);
 
 function filmOf(f: DualFace, D: DualRoof): Film {
-    const n = cuts(), k = `${f.key}|${n}`;
+    const n = cuts(), k = `${f.key}|${n}|${roof!.step}`;
     let film = films.get(k);
     if (!film) {
         const back = f.order.map((_, i) => f.order.indexOf(i));
@@ -444,7 +472,7 @@ function frameOf(D: DualRoof): void {
                 : metal(),
             D.edges.length,
         );
-        const five = FIVE_COLORS.map((c) => new THREE.Color(c));
+        const five = COLORS.map((c) => new THREE.Color(c));
         const up = new THREE.Vector3(0, 1, 0), a = new THREE.Vector3(), b = new THREE.Vector3();
         const q = new THREE.Quaternion(), s = new THREE.Vector3();
         D.edges.forEach(([i, j], e) => {
@@ -500,7 +528,7 @@ function summarize(): void {
 
 /** Lines in the five gridline colors, `width` pixels wide. */
 function gridlines(all: readonly Strand[], width: number, opacity: number): THREE.Object3D {
-    const g = new LineSegmentsGeometry(), five = FIVE_COLORS.map((c) => new THREE.Color(c));
+    const g = new LineSegmentsGeometry(), five = COLORS.map((c) => new THREE.Color(c));
     g.setPositions(all.flatMap(({ a, b }) => [...a, ...b]));
     g.setColors(all.flatMap(({ family }) => [0, 1].flatMap(() => five[family].toArray())));
     return new LineSegments2(g, new LineMaterial({
@@ -543,7 +571,7 @@ function draw(): void {
     // Quarters of an index step, the same heights the roof's own isoglosses stand at.
     // They rise with the surface, each keeping to its own place on it, and a level grid has none.
     const level = rise > 1e-3;
-    const base = D.centers.reduce((a, c) => Math.min(a, c[2]), Infinity), quarter = (rise / Math.sqrt(5)) / 4;
+    const base = D.centers.reduce((a, c) => Math.min(a, c[2]), Infinity), quarter = (rise * roof.step) / 4;
     // Finer close up, and never so coarse that a fold cannot show its whole pattern
     const unit = Math.min(0.036, Math.max(0.018, 0.003 * radius));
 
@@ -552,7 +580,7 @@ function draw(): void {
         const pos: number[] = [], nrm: number[] = [], col: number[] = [];
         const c = new THREE.Color();
         for (const f of dual.faces) {
-            c.set(colorOf(f.kind));
+            c.set(N === 5 ? colorOf(f.kind) : heptaColor(f));
             if (f.flat) {
                 const p = f.corners.map((i) => D.centers[i]);
                 const u = [0, 1, 2].map((k) => p[1][k] - p[0][k]), v = [0, 1, 2].map((k) => p[2][k] - p[0][k]);
@@ -687,7 +715,7 @@ function report(): void {
     statusEl.textContent =
         (held ? `Holding the last patch: ${held}. ` : "") +
         `${roof.faces.length} rhombi → ${dual.faces.length} dual faces, ${dual.edges.length} sides, ` +
-        `${dual.creases.length} creases · γ = (${g}) · Σγ = ${Number(shown.reduce((a, b) => a + b, 0).toFixed(4))}${penroseSum(shown) === null ? ", not Penrose" : ""} · ${dual.terraces} terrace${dual.terraces === 1 ? "" : "s"} · ${took.toFixed(0)} ms`;
+        `${dual.creases.length} creases · γ = (${g}) · Σγ = ${Number(shown.reduce((a, b) => a + b, 0).toFixed(4))}${N === 5 && penroseSum(shown) === null ? ", not Penrose" : ""} · ${dual.terraces} terrace${dual.terraces === 1 ? "" : "s"} · ${took.toFixed(0)} ms`;
     statusEl.classList.toggle("held", held !== "");
 }
 
@@ -759,7 +787,7 @@ function setRadius(v: number): void {
 }
 
 const { panel } = mountFloatingReticulum(set, {
-    colors: FIVE_COLORS,
+    colors: COLORS,
     buttons: el<HTMLElement>("reticulum-buttons"),
     // Its own name: pentagrid's pages are on the same origin and store under theirs.
     id: "wr-dual-reticulum",
@@ -793,6 +821,18 @@ for (const [host, list] of [["patches", PATCHES], ["anti", ANTI]] as const) for 
 }
 
 // ── controls ──────────────────────────────────────────────────────
+
+familiesSel.selectedIndex = N === 7 ? 1 : 0;
+familiesSel.addEventListener("input", () => { location.search = familiesSel.value === "7" ? "?n=7" : ""; });
+riseSel.value = prefs.rise;
+if (!riseSel.value) riseSel.value = DEFAULTS.rise;
+riseSel.addEventListener("input", () => rebuild());
+if (N === 7) {
+    // the vertex letters and the rhomb-group palettes are the pentagrid's
+    roofBallsSel.querySelector('option[value="lettered"]')?.remove();
+    paletteSel.closest("label")!.hidden = true;
+    document.querySelector("#anti .cap")!.textContent = "Half-way sums";
+} else riseSel.closest("label")!.hidden = true;
 
 prefs.palette = paletteOptions(paletteSel, "groups", prefs.palette);
 for (const [range, v] of [[roofRange, prefs.roof], [dualRange, prefs.dual], [sharpRange, prefs.sharp], [ballSizeRange, prefs.ballSize],
@@ -836,6 +876,7 @@ function persist(): void {
         gamma: shown.length ? shown : prefs.gamma,
         name,
         radius,
+        rise: riseSel.value,
         grow: Number(growRanges[0].value),
         fold: Number(foldRanges[0].value),
         roofLines: roofLinesChk.checked,

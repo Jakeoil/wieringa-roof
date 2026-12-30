@@ -54,11 +54,20 @@ export interface PentaRoof extends RoofData {
      * Where each rhomb grows from, parallel to `faces`: its crossing, at the scale and
      * place where the grid lies over the tiling, in the frame `point` uses.
      *
-     * The scale is pentagrid's registration gain, 5/2. The shift is `Σ γⱼvⱼ`, since a
+     * The scale is pentagrid's registration gain, n/2. The shift is `Σ γⱼvⱼ`, since a
      * vertex is `Σ Kⱼvⱼ` and `Kⱼ` is `x·vⱼ + γⱼ` rounded up. pentagrid leaves it out, and
      * its tiling slides that far as it grows.
      */
     from: [number, number][];
+    /** how many families of gridlines: five, or whatever number of offsets was given */
+    families: number;
+    /** how far one step of the index climbs, in edges of the finished rhomb */
+    step: number;
+    /**
+     * Which rhomb each face is, parallel to `faces`: how many family steps apart its two
+     * gridlines are, 1 to (families − 1) / 2. At five, 1 is thick and 2 is thin.
+     */
+    shape: number[];
 }
 
 export interface PentaPatchOptions {
@@ -85,7 +94,25 @@ export interface PentaPatchOptions {
     flip?: boolean;
     /** vertical scale, as `buildRoof`'s `vscale` */
     vscale?: number;
+    /**
+     * How far each generator climbs, against a flat length of 1. Half makes every rhomb of
+     * a pentagrid golden, and is the default there. See `RISES` for seven.
+     */
+    rise?: number;
 }
+
+/**
+ * The heights at which a heptagrid's rhombs come closest to being one shape.
+ *
+ * Generators `(vⱼ, h)` c steps apart have dot product `cos(2πc/n) + h²`, and two shapes are
+ * one rhomb when theirs are equal and opposite. At five that is a single pair, met at
+ * h = 1/2. At seven there are three shapes and each of these unites two of them:
+ * `low` the first and third, `high` the second and third. No height unites all three.
+ */
+export const RISES: { readonly low: number; readonly high: number } = (() => {
+    const c = [1, 2, 3].map((k) => Math.cos((2 * Math.PI * k) / 7));
+    return { low: Math.sqrt(-(c[0] + c[2]) / 2), high: Math.sqrt(-(c[1] + c[2]) / 2) };
+})();
 
 /** γ for the two presets this page cares about, from pentagrid's `geometry/hunt.ts`. */
 export const GAMMA_SINGULAR: readonly number[] = [0, 0, 0, 0, 0];
@@ -110,8 +137,6 @@ const GROUP_OF: Record<string, string> = { "5,0": "Pe5", "3,1": "Pe3", "1,2": "P
 const KEY = 1e6;
 /** two crossings closer than this are one point */
 const SAME = 1e-7;
-/** the ten sides of pentagrid's patch, as five normals */
-const TRIM = [0, 1, 2, 3, 4].map((k) => [Math.cos((k * Math.PI) / 5), Math.sin((k * Math.PI) / 5)]);
 const vkey = (x: number, y: number) => `${Math.round(x * KEY)},${Math.round(y * KEY)}`;
 
 /**
@@ -121,14 +146,22 @@ const vkey = (x: number, y: number) => `${Math.round(x * KEY)},${Math.round(y * 
  * decagon-finding, skewb-finding, readings and drawing all go through `d.faces` and
  * `d.point`, and none of them has to know where the rhombi came from.
  *
- * Any Σγ will do. Null for an empty patch.
+ * Any Σγ will do, and any odd number of offsets: five for the pentagrid, seven for the
+ * heptagrid, where the index runs to 6 or 7 and nothing is star, boat or diamond. Null for
+ * an empty patch.
  */
 export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
     const gamma = o.gamma ?? GAMMA_SINGULAR;
-    const penrose = penroseSum(gamma);
-    /** ΣK runs strictly between Σγ and Σγ + 5, so this puts the lowest index at 1 */
-    const shift = penrose ?? Math.floor(gamma.reduce((a, b) => a + b, 0));
-    const top = penrose === null ? 5 : 4;
+    const N = gamma.length;
+    const sum = penroseSum(gamma), penrose = N === 5 ? sum : null;
+    const rise = o.rise ?? (N === 5 ? RISE : RISES.low);
+    // edges come out 1 long once lifted
+    const unit = N === 5 && rise === RISE ? TO_UNIT_EDGE : 1 / Math.hypot(1, rise);
+    /** the sides of pentagrid's patch, a 2n-gon, as n normals */
+    const TRIM = gamma.map((_, k) => [Math.cos((k * Math.PI) / N), Math.sin((k * Math.PI) / N)]);
+    /** ΣK runs strictly between Σγ and Σγ + n, so this puts the lowest index at 1 */
+    const shift = sum ?? Math.floor(gamma.reduce((a, b) => a + b, 0));
+    const top = sum === null ? N : N - 1;
     const win = o.window ?? (o.radius === undefined ? 8 : Infinity);
     const flip = o.flip ?? false;
     const vscale = o.vscale ?? 1;
@@ -137,8 +170,8 @@ export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
     // five-coloring line up with every other page. `verticalSymmetry` would put the
     // generators at 18° instead — a different object at an angle this page also uses
     // for its spokes, and exactly the confusion pentagrid-lib.md §2 records.
-    const dirs = makeDirections(false, 5);
-    const pg = { n: 5, directions: dirs, gamma: [...gamma] };
+    const dirs = makeDirections(false, N);
+    const pg = { n: N, directions: dirs, gamma: [...gamma] };
 
     // A line of family j sits at `x·vⱼ = n − γⱼ`, so lines out to |n| ≤ win reach about
     // `win` from the origin; ask for a little more and then filter exactly. A radius
@@ -235,7 +268,7 @@ export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
             const h = height(K);
             idx[id] = h;
             n[id] = [...K];
-            P[id] = [x * TO_UNIT_EDGE, y * TO_UNIT_EDGE, h * RISE * TO_UNIT_EDGE * (flip ? -1 : 1)];
+            P[id] = [x * unit, y * unit, h * rise * unit * (flip ? -1 : 1)];
         }
         return id;
     };
@@ -293,8 +326,8 @@ export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
 
     const slide = [0, 1].map((k) => dirs.reduce((s, v, j) => s + gamma[j] * v[k], 0));
     const from = kept.map((t): [number, number] => [
-        ((5 / 2) * t.x0 + slide[0]) * TO_UNIT_EDGE - offset[0],
-        ((5 / 2) * t.y0 + slide[1]) * TO_UNIT_EDGE - offset[1],
+        ((N / 2) * t.x0 + slide[0]) * unit - offset[0],
+        ((N / 2) * t.y0 + slide[1]) * unit - offset[1],
     ]);
 
     return {
@@ -302,6 +335,9 @@ export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
         n,
         singular,
         from,
+        families: N,
+        step: rise * unit * Math.abs(vscale),
+        shape: kept.map((t) => Math.min(t.k - t.j, N - (t.k - t.j))).map(Math.abs),
         k: Math.abs(vscale),
         faces,
         offset,

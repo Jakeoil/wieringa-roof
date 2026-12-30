@@ -228,30 +228,47 @@ carried along by its corners, since every half-grown face is a different shape.
 
 Next here: the **slab**, the roof's growth and then thickness along the vertical axis.
 
-## Next: heptagrid
+## Heptagrid — base work **done** (Jake, 2026-12-29)
 
-Seven families in place of five. Measured in `tools/probes/dualhepta.mjs`, about 2,800
-faces each, every offset equal:
+`dualroof.html?n=7`, or Patch → Grid. Seven families in place of five, chosen at loading.
+`pentaPatch` takes seven offsets, `dualRoof` takes the number of families, and growing,
+creasing, films and isoglosses follow without change. Checked in `tools/heptaroof.mjs`.
 
-| | five, 1/5 each | seven, 1/7 to 1/2 each |
-|---|---|---|
-| rhomb shapes | 2 | 3 |
-| index levels | 4 | 6 or 7 |
-| terraces | 2 | 4 or 5 |
-| vertex stars seen | 7 | 38 to 48 |
-| most sides on a face | 7 | 7 to 14 |
-| flat faces | 68% | 74 to 80% |
+At radius 16, low rise, every offset equal:
 
-So the dual roof carries over, with **more of it flat, not less**, and more terraces. What
-does not carry over:
+| | 1/7 | 2/7 | 3/7 | 1/2 |
+|---|---|---|---|---|
+| flat faces | 82% | 76% | 75% | 79% |
+| kinds of face, mirror images as one | 36 | 35 | 38 | 39 |
+| of them bent | 15 | 15 | 19 | 17 |
+| most sides | 10 | 7 | 7 | 14 |
+| most panels in one bent face | 3 | 3 | 3 | 5 |
 
-- **No golden rhomb.** Three shapes cannot be lifted to one congruent rhomb by a common
-  rise, so the height is a free choice and becomes a slider. Flatness does not depend on it.
-- **No icosidodecahedron**, no star, boat and diamond, and no named patches except the
-  uniform ones.
-- **The generator assumes five** in its lift, its scale and its trim. `dualroof.ts` assumes
-  angles in units of 36° and its table of names; its creasing and the film do not.
+The pentagrid is 68% flat, so a heptagrid's dual has **more of it flat, not less**. No face
+turns over while growing, and no crossing travels more than about 1.4 edges.
 
-The reticulum already takes seven (`grow7.html` uses it). Order: a seven-family generator
-beside `pentaPatch`, `dualRoof` with the unit angle as an argument, then a five/seven
-switch on this page or a page of its own.
+**Three rhombs, and two special heights.** Generators `(vⱼ, h)` that are c families apart
+have dot product `cos(2πc/7) + h²`. Two shapes become one rhomb when theirs are equal and
+opposite. At five there is one pair to match, at h = 1/2, and that is the golden rhomb. At
+seven no height matches all three, but two heights each match a pair:
+
+| rise h | shape 1 | shape 2 | shape 3 | |
+|---|---|---|---|---|
+| 0 | 51.43° | 77.14° | 25.71° | flat |
+| 0.3725 | **47.98°** | 85.78° | **47.98°** | low, the default |
+| 0.4717 | 46.21° | 90° | 56.29° | shape 2 is a square |
+| 0.7495 | 40.63° | **77.45°** | **77.45°** | high |
+
+So a paper heptagrid roof can be made from two rhombs instead of three.
+
+**Terraces: four when Σγ is whole, five when not.** They are far from equal. At 1/7 the
+middle two hold 91% of the rhombs. At 1/2 the middle one alone holds 61% and the outer two
+0.75% each, the nearest 24 edges from the center, so a small patch shows three.
+
+What stays the pentagrid's: rhomb groups and their palettes, the sixteen letters, and the
+names of faces. On a heptagrid a face's color says how many sides it has, green for bent.
+
+Next here: whether any faces deserve names, and what the heptagrid's solid is. Its rhombs
+are the faces of a 42-faced polar zonohedron, as the pentagrid's are of the 20-faced
+rhombic icosahedron.
+

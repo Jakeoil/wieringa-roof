@@ -46,7 +46,7 @@ for (const page of html) {
         const name = new RegExp(`const\\s+(\\w+)\\s*=\\s*el<HTMLSelectElement>\\("${g[1]}"\\)`).exec(src);
         if (!name) continue;
         const v = name[1];
-        const assigns = src.includes(`${v}.value =`);
+        const assigns = new RegExp(`\\b${v}\\.value =(?!=)`).test(src);
         // `x.value = prefs.y || DEFAULT` is not a guard. It covers a missing key, but not
         // the case that actually bites: a stored value whose <option> has since been
         // renamed or removed, which a select accepts and then reports as "". Only an

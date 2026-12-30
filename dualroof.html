@@ -41,6 +41,7 @@
     #controls label > :last-child:not(:first-child):not(input[type=checkbox]) { margin-left: auto; }
     #controls label:has(> input[type=checkbox]) { gap: 6px; }
     #controls input[type=range] { width: 120px; }
+    #controls label[hidden] { display: none; }
     #controls .ends input[type=range] { width: 100%; min-width: 0; flex: 1; margin: 0; }
     #controls .ends > :last-child { margin-left: 0; }
     #controls select, #controls input[type=number] { font: inherit; padding: 3px 6px; border: 1px solid #ccc; border-radius: 4px; background: #fff; color: var(--ink); }
@@ -86,6 +87,10 @@
             <div>
                 <div class="row" id="patches"></div>
                 <div class="row" id="anti"><span class="cap">Anti-Penrose</span></div>
+                <label title="Lines in five directions, or in seven">Grid <select id="families">
+                    <option value="5">pentagrid</option><option value="7">heptagrid</option></select></label>
+                <label title="A heptagrid has three rhombs, and one height can make two of them the same shape">Rise <select id="rise">
+                    <option value="low">low, 1 and 3 alike</option><option value="high">high, 2 and 3 alike</option></select></label>
                 <label>Radius <input type="number" id="radius" min="1" max="40" step="1"></label>
                 <div class="row" id="reticulum-buttons"></div>
             </div>
