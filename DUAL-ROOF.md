@@ -250,14 +250,16 @@ turns over while growing, and no crossing travels more than about 1.4 edges.
 **Three rhombs, and two special heights.** Generators `(vⱼ, h)` that are c families apart
 have dot product `cos(2πc/7) + h²`. Two shapes become one rhomb when theirs are equal and
 opposite. At five there is one pair to match, at h = 1/2, and that is the golden rhomb. At
-seven no height matches all three, but two heights each match a pair:
+seven no height matches all three, but two heights each match a pair. Both are made of the
+heptagon's diagonals, ρ = 1.80194 and σ = 2.24698:
 
 | rise h | shape 1 | shape 2 | shape 3 | |
 |---|---|---|---|---|
 | 0 | 51.43° | 77.14° | 25.71° | flat |
-| 0.3725 | **47.98°** | 85.78° | **47.98°** | low, the default |
-| 0.4717 | 46.21° | 90° | 56.29° | shape 2 is a square |
-| 0.7495 | 40.63° | **77.45°** | **77.45°** | high |
+| 1/(2√ρ) = 0.3725 | **47.98°** | 85.78° | **47.98°** | diagonals σ : 1. Low, the default |
+| 1/√(2σ) = 0.4717 | 46.21° | 90° | 56.29° | shape 2 is a square |
+| √σ/2 = 0.7495 | 40.63° | **77.45°** | **77.45°** | diagonals σ : ρ. High |
+| √(ρ/2) = 0.9492 | | | 90° | shape 3 is a square |
 
 So a paper heptagrid roof can be made from two rhombs instead of three.
 
@@ -268,7 +270,31 @@ middle two hold 91% of the rhombs. At 1/2 the middle one alone holds 61% and the
 What stays the pentagrid's: rhomb groups and their palettes, the sixteen letters, and the
 names of faces. On a heptagrid a face's color says how many sides it has, green for bent.
 
-Next here: whether any faces deserve names, and what the heptagrid's solid is. Its rhombs
-are the faces of a 42-faced polar zonohedron, as the pentagrid's are of the 20-faced
-rhombic icosahedron.
+### Its solid: `zonohedra.html` (Jake, 2026-12-29)
 
+The seven generators span a **polar zonohedron**: 42 rhombs in six rings of seven, shapes 1,
+2, 3, 3, 2, 1. Geometry in `src/zonohedra.ts`, checked by `tools/zonohedra.mjs`.
+
+- **The tiling's star is its cap.** The star at index 6 (every offset 1/7) holds all 21
+  rhombs of the first three rings and none of the fourth. The solid spans eight layers and a
+  roof has six, so a roof holds half at most.
+- **Layer radii are 1, ρ, σ, σ, ρ, 1.**
+- **Even spacing of the layers is forced**, not assumed: a rhomb on layers k−1, k, k, k+1 is
+  flat only if the middle one is half way.
+- **Normals.** Each ring's meet at a point on the axis. Rings k and k+1 share it exactly when
+  their rhombs are congruent, `h² = −(cₖ + cₖ₊₁)/2`. So at √σ/2 rings 2 and 3 share one, and
+  touch one sphere. Rings 1 and 2 never can: their points stay at least 0.8955 apart.
+- **The triacontahedron's analog.** At five, h = 1/2, both rings share a point, and an axis
+  generator of one edge brings it to the center: the triacontahedron, all 30 normals through
+  the center. At seven, √σ/2 with an axis of 0.4526 brings 42 of 56 normals to the center.
+  The 14 at the poles miss it by 1.017, and the belt touches a slightly larger sphere.
+
+- **It dissects** into one hexahedron per three generators: 35, or 56 with the axis. At any
+  rise there are four shapes, 7 of volume 1, 14 of σ, 7 of 1 + ρ, 7 of ρ + σ = ρσ. At
+  1/(2√ρ) and √σ/2 their faces are only two rhombs, one shape has all six alike, and the 14
+  are all one shape rather than mirror pairs. With the axis there are seven shapes and a
+  third kind of face. No dissection has the sevenfold turn.
+  Wider survey in `tools/probes/hexcells.mjs`.
+
+Next here: whether any dual faces deserve names. To make all the normals meet, the faces
+have to stop being rhombs: 42 kites round a sphere are possible, and not looked at yet.

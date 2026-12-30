@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zonohedra — Wieringa Roof</title>
+<link rel="stylesheet" href="./site.css">
+<link rel="icon" href="./favicon.svg">
+<style>
+    #controls { display: flex; gap: 12px 18px; align-items: flex-end; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; padding: 12px 14px; margin: 18px 0 10px; }
+    #controls label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ink-soft); }
+    #controls select { font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid #ccc; border-radius: 4px; background: #fff; color: var(--ink); }
+    #controls input[type=range] { width: 150px; }
+    #controls .set { display: flex; flex-direction: column; gap: 6px; }
+    #controls .row { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--ink-soft); }
+    #controls .row span { display: inline-flex; gap: 5px; }
+    #controls .check { flex-direction: row; align-items: center; gap: 5px; font-size: 13px; color: var(--ink); }
+    #view { width: 100%; height: min(72vh, 660px); border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; background: #f4f4f7; }
+    #view canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+    #view canvas:active { cursor: grabbing; }
+    #status { display: block; margin: 10px 0 0; }
+    .facts { border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+    .facts th, .facts td { text-align: left; padding: 5px 18px 5px 0; border-bottom: 1px solid var(--rule); }
+    .facts i { display: inline-block; width: 12px; height: 12px; margin-right: 7px; border: 1px solid #0003; vertical-align: -1px; }
+</style>
+</head>
+<body>
+
+<nav>
+    <span class="brand">Wieringa Roof</span>
+    <a href="./index.html" draggable="false">Home</a>
+    <a href="./roof3d.html" draggable="false">3D</a>
+    <a href="./info.html" draggable="false">Mathematics</a>
+    <a href="./polyhedra.html" draggable="false">Polyhedra</a>
+    <a href="./centers.html" draggable="false">Centers</a>
+    <a href="./packing.html" draggable="false">Packing</a>
+    <a href="./rhombohedra.html" draggable="false">Cage</a>
+    <a href="./intersect.html" draggable="false">Intersection</a>
+    <a href="./nets.html" draggable="false">Solid nets</a>
+    <a href="./hexroof.html" draggable="false">Hexahedra</a>
+    <a href="./exceptional.html" draggable="false">Exceptional</a>
+    <a href="./dualroof.html" draggable="false">Dual roof</a>
+    <a href="./zonohedra.html" draggable="false" aria-current="page">Zonohedra</a>
+    <a href="./unfold.html" draggable="false">Workbench</a>
+    <a href="./tools.html" draggable="false">Tools</a>
+    <a href="./utilities.html" draggable="false">Utilities</a>
+    <a href="./unfold.html#sheets" draggable="false">Sheets</a>
+</nav>
+
+<div class="wrap">
+
+<h1>Zonohedra</h1>
+<p class="lede">
+    Start at the star in the middle of a heptagrid roof and carry on past the edge of what
+    the roof can hold. The rhombs close up into a solid of 42 faces.
+</p>
+
+<div id="controls">
+    <label>Grid <select id="grid"><option value="7">heptagrid</option><option value="5">pentagrid</option></select></label>
+    <div class="set">
+        <label title="How far one step of the index climbs, against a flat edge of 1">Rise <span class="mono" id="riseout"></span><input type="range" id="rise" min="0.05" max="1.2" step="0.005"></label>
+        <div class="row" id="heights"></div>
+    </div>
+    <div class="set">
+        <label title="One more generator, along the axis. It parts the two halves with a belt of upright faces">Axis <span class="mono" id="axisout"></span><input type="range" id="axis" min="0" max="3" step="0.01"></label>
+        <div class="row">center <span id="centers"></span></div>
+    </div>
+    <div class="set">
+        <label title="Rings of rhombs, counted from the north pole">Rings <span class="mono" id="ringsout"></span><input type="range" id="rings" min="1" max="6" step="1"></label>
+        <div class="row"><button id="north">North pole</button><button id="side">Side</button></div>
+    </div>
+    <div class="set">
+        <label title="Pull the solid apart into hexahedra">Explode <input type="range" id="explode" min="0" max="1" step="0.01"></label>
+        <div class="row"><select id="pieces" aria-label="Which pieces"><option value="whole">whole solid</option></select>
+            <select id="paint" aria-label="Color of the pieces"><option value="piece">by piece</option><option value="rhomb">by rhomb</option></select></div>
+    </div>
+    <label>Opacity <input type="range" id="opacity" min="0" max="1" step="0.05"></label>
+    <label class="check"><input type="checkbox" id="normals"> normals</label>
+    <label class="check"><input type="checkbox" id="labels"> index</label>
+    <button id="reset" title="Forget saved settings and start again from the defaults">Reset</button>
+</div>
+
+<div id="view"></div>
+<span class="info" id="status"></span>
+
+<table class="facts">
+    <thead><tr><th>Rhomb</th><th>Smaller angle</th><th>Diagonals, up over across</th><th>Its normals meet the axis at</th></tr></thead>
+    <tbody id="facts"></tbody>
+</table>
+
+<table class="facts">
+    <thead><tr><th>Pieces</th><th>Volume</th><th>Face angles</th><th></th></tr></thead>
+    <tbody id="cells"></tbody>
+</table>
+
+<h2>What you are looking at <span class="mono" id="buildtag" style="font-weight:400;font-size:13px;color:#888"></span></h2>
+<p>
+    Stand seven equal sticks on a cone, one over each direction of the heptagrid. The solid
+    they span is a <strong>polar zonohedron</strong>: two poles, and six rings of seven
+    rhombs between them. From the north pole its first three rings are the tiling's own
+    star: yellow, blue, orange. The other three are the same rhombs on the far side.
+</p>
+<p>
+    <strong>ρ and σ</strong> are the diagonals of a heptagon with side 1, about 1.802 and
+    2.247. They are the solid's plan: going down from the pole, the corners stand 1, ρ, σ,
+    σ, ρ and 1 from the axis.
+</p>
+<p>
+    <strong>The layers have to be evenly spaced.</strong> A rhomb has corners on three
+    layers, two of them on the middle one, and it is flat only if that one is half way. So
+    the only freedom is the rise. Two rises stand out, and both are made of ρ and σ:
+</p>
+<ul>
+    <li><strong>1/(2√ρ)</strong> makes the yellow and orange rhombs one shape, with diagonals in the ratio <strong>σ to 1</strong>.</li>
+    <li><strong>½√σ</strong> makes the blue and orange rhombs one shape, with diagonals in the ratio <strong>σ to ρ</strong>.</li>
+</ul>
+<p>
+    On the pentagrid there is one such rise, ½, and the ratio is φ to 1: the golden rhomb.
+    No rise makes all three heptagrid rhombs alike.
+</p>
+<p>
+    <strong>Do the normals meet?</strong> Each ring's do, at a point on the axis. Two
+    neighboring rings share that point exactly when their rhombs are the same shape, so at
+    ½√σ the blue and orange normals all meet at one point. The yellow ones never join them.
+    On the pentagrid both rings meet, and lengthening the axis by one edge puts that point
+    at the center of the solid, which is then the <strong>triacontahedron</strong>. Try
+    <em>center</em> on both grids to see how close seven comes.
+</p>
+<p>
+    <strong>It comes apart into hexahedra</strong>, one for every three of its sticks: 35 on
+    the heptagrid and 10 on the pentagrid. Every rise gives the same four volumes, <strong>1,
+    σ, 1 + ρ</strong> and <strong>ρ + σ</strong>, which is also ρ times σ. The golden pair
+    are 1 and φ. At 1/(2√ρ) and at ½√σ the pieces need only two rhombs between them, and one
+    kind has all six faces alike, as both golden ones do.
+</p>
+<p>
+    No way of cutting keeps the sevenfold turn, since the piece in the middle would have to
+    turn onto itself. So the inside is always a little uneven, whatever the outside looks like.
+</p>
+<p>
+    <strong>A roof only ever holds half.</strong> The numbers are the roof's index, counted
+    down from 6 at the pole. The whole solid would need to go down to −1, and a roof stops
+    at 1.
+</p>
+
+</div>
+<script type="importmap">
+{
+    "imports": {
+        "three": "./vendor/three.module.js",
+        "three/addons/controls/OrbitControls.js": "./vendor/OrbitControls.js",
+        "three/addons/lines/LineSegments2.js": "./vendor/LineSegments2.js",
+        "three/addons/lines/LineSegmentsGeometry.js": "./vendor/LineSegmentsGeometry.js",
+        "three/addons/lines/LineMaterial.js": "./vendor/LineMaterial.js"
+    }
+}
+</script>
+<script type="module" src="./dist/zonohedra3d.js"></script>
+</body>
+</html>
