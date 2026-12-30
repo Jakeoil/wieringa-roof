@@ -94,6 +94,12 @@
         <details id="s-roof" open>
             <summary>Rhomb roof</summary>
             <div>
+                <details class="sub" id="s-roof-grow">
+                    <summary>Grow <span id="n-roof-grow"></span></summary>
+                    <label title="From the grid to the tiling. Both roofs move together">Grow <input type="range" id="roofgrow" min="0" max="1" step="0.02"></label>
+                    <label title="From flat to full height. Both roofs move together">Fold <input type="range" id="rooffold" min="0" max="1" step="0.02"></label>
+                    <label title="Across each rhomb and over the gap to the next"><input type="checkbox" id="rooflines"> gridlines through rhombs</label>
+                </details>
                 <details class="sub" id="s-roof-faces">
                     <summary>Faces <span id="n-roof-faces"></span></summary>
                     <label>Opacity <input type="range" id="roof" min="0" max="1" step="0.05"></label>
@@ -120,6 +126,12 @@
         <details id="s-dual" open>
             <summary>Dual roof</summary>
             <div>
+                <details class="sub" id="s-dual-grow">
+                    <summary>Grow <span id="n-dual-grow"></span></summary>
+                    <label title="From the grid to the tiling. Both roofs move together">Grow <input type="range" id="dualgrow" min="0" max="1" step="0.02"></label>
+                    <label title="From flat to full height. Both roofs move together">Fold <input type="range" id="dualfold" min="0" max="1" step="0.02"></label>
+                    <label title="The cells of the grid the faces start from, left where they were"><input type="checkbox" id="regions"> K-regions</label>
+                </details>
                 <details class="sub" id="s-dual-faces">
                     <summary>Faces <span id="n-dual-faces"></span></summary>
                     <label>Opacity <input type="range" id="dual" min="0" max="1" step="0.05"></label>
@@ -198,6 +210,14 @@
     stars, boats and diamonds to group them into. The dual roof gains a third terrace, and
     new faces with it: squares, bent faces of up to nine sides, and a flat decagon wherever
     ten thin rhombs make a flower.
+</p>
+<p>
+    <strong>Grow</strong> takes both roofs back to the grid they come from. A rhomb shrinks
+    to a dot on its intersection. A dual face turns back into its <strong>K-region</strong>,
+    the cell of the grid between the lines. The two sliders move both roofs together, and
+    the dual's corners stay at the centers of the rhombs all the way. A gridline reaches the
+    roofs by two routes: through the rhombs it zigzags from edge to edge, and along the dual
+    it takes the straight way between the same crossings.
 </p>
 <p>
     The original roof has its own balls, at the rhombs' corners, above and below the dual's

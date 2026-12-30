@@ -22,6 +22,8 @@ export interface Film {
     creased: number[];
     film: number[];
     tris: [number, number, number][];
+    /** each mesh point as a mix of three corners, so the mesh can follow them elsewhere */
+    hold: Array<{ of: [number, number, number]; by: V3 }>;
     /** the creases, as runs of mesh points, and which way each folds seen from above */
     creases: Array<{ run: number[]; mountain: boolean }>;
     /** areas of the two ends */
@@ -49,13 +51,15 @@ export function solveFilm(corners: V3[], panels: readonly number[][], n: number)
     const at = new Map<string, number>();
     const xy: [number, number][] = [];
     const creased: number[] = [];
-    const point = (p: V3): number => {
+    const hold: Film["hold"] = [];
+    const point = (p: V3, held?: Film["hold"][number]): number => {
         const k = `${Math.round(p[0] * 1e6)},${Math.round(p[1] * 1e6)}`;
         let i = at.get(k);
         if (i === undefined) {
             at.set(k, (i = xy.length));
             xy.push([p[0], p[1]]);
             creased.push(p[2]);
+            hold.push(held!);
         }
         return i;
     };
@@ -64,7 +68,9 @@ export function solveFilm(corners: V3[], panels: readonly number[][], n: number)
         [0, 1, 2].map((k) => a[k] + ((b[k] - a[k]) * i + (c[k] - a[k]) * j) / n) as V3;
     for (const p of panels) for (let q = 1; q + 1 < p.length; q++) {
         const [a, b, c] = [corners[p[0]], corners[p[q]], corners[p[q + 1]]];
-        const id = (i: number, j: number) => point(between(a, b, c, i, j));
+        const id = (i: number, j: number) => point(between(a, b, c, i, j), {
+            of: [p[0], p[q], p[q + 1]], by: [(n - i - j) / n, i / n, j / n],
+        });
         for (let i = 0; i < n; i++) for (let j = 0; i + j < n; j++) {
             tris.push([id(i, j), id(i + 1, j), id(i, j + 1)]);
             if (i + j < n - 1) tris.push([id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)]);
@@ -144,5 +150,5 @@ export function solveFilm(corners: V3[], panels: readonly number[][], n: number)
         }
         if (moved < 1e-8) break;
     }
-    return { corners, xy, creased, film: z, tris, creases, creasedArea: area(xy, creased, tris), filmArea: area(xy, z, tris) };
+    return { corners, xy, creased, film: z, tris, hold, creases, creasedArea: area(xy, creased, tris), filmArea: area(xy, z, tris) };
 }

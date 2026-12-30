@@ -50,6 +50,15 @@ export interface PentaRoof extends RoofData {
      * the rhombi there are whatever rounding made of them.
      */
     singular: number;
+    /**
+     * Where each rhomb grows from, parallel to `faces`: its crossing, at the scale and
+     * place where the grid lies over the tiling, in the frame `point` uses.
+     *
+     * The scale is pentagrid's registration gain, 5/2. The shift is `Σ γⱼvⱼ`, since a
+     * vertex is `Σ Kⱼvⱼ` and `Kⱼ` is `x·vⱼ + γⱼ` rounded up. pentagrid leaves it out, and
+     * its tiling slides that far as it grows.
+     */
+    from: [number, number][];
 }
 
 export interface PentaPatchOptions {
@@ -282,10 +291,17 @@ export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
     }
     const offset: V3 = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
 
+    const slide = [0, 1].map((k) => dirs.reduce((s, v, j) => s + gamma[j] * v[k], 0));
+    const from = kept.map((t): [number, number] => [
+        ((5 / 2) * t.x0 + slide[0]) * TO_UNIT_EDGE - offset[0],
+        ((5 / 2) * t.y0 + slide[1]) * TO_UNIT_EDGE - offset[1],
+    ]);
+
     return {
         P,
         n,
         singular,
+        from,
         k: Math.abs(vscale),
         faces,
         offset,

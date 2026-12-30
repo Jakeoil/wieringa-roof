@@ -203,21 +203,30 @@ The level faces join edge to edge into **roads** along each terrace. Options to 
 color per terrace and a brighter road. To measure first: whether each terrace is one connected road or many, and
 how that changes off Penrose.
 
-## Next: grow
+## Grow — both roofs **done** (Jake, 2026-12-29), slab still to do
 
-pentagrid's law, already vendored in `lib/grow.js`, has two numbers. **Grow** takes each
-tile from a dot on its crossing to full size, and **fold** raises it to its index height.
+Each roof has a Grow section with its own checkbox, and one pair of numbers drives both:
+**grow** from the grid to the tiling, **fold** from flat to full height. `src/growth.ts`.
 
-| what | from gridlines | common or its own |
-|---|---|---|
-| roof | tiles open from their crossings, then fold | common: grow, fold |
-| dual roof | starts as the straight grid and ends as the dual roof, its corners being the crossings | common: the same two numbers |
-| slab | the roof's growth, then thickness along the vertical axis | its own third number |
+- **A rhomb grows from an intersection.** It is a dot on its crossing and opens there,
+  with gaps between it and its neighbors that close at the end.
+- **A dual face grows from a K-region**, the cell of the grid whose K-tuple is its vertex.
+  It is never small, and the regions fill the plane from the start. It bends into place.
+- **They stay together**, since the dual's corners are the rhombs' centers.
+- **A gridline has two routes.** Through the rhombs it is half a tile, the gap, half the
+  next tile. Along the dual it is the straight sum of those three. One line at the start,
+  and touching at every crossing after. Finished, the first is always 1 long and the second
+  0.8507 or 0.5257, with 0.263 or 0.425 between them at most.
 
-Common to all three: γ, radius, grow, fold, sticks, families. Only the roof has rhomb
-groups, isoglosses on rhombs and indexes on its vertices. Only the dual has terraces and
-sharpness. The bent faces' films are solved at full height, so while folding they need
-either a rescaled film, which is slightly wrong, or a film solved per step.
+Checked in `tools/growth.mjs`: no dual face or panel turns over on the way, and no crossing
+travels more than about one rhomb edge. That needs the grid shifted by `Σ γⱼvⱼ` as well as
+scaled by 5/2. pentagrid does not shift, and its tiling slides that far when γ is not
+symmetric.
+
+Films are exact only when fully grown and folded. On the way they are the finished film
+carried along by its corners, since every half-grown face is a different shape.
+
+Next here: the **slab**, the roof's growth and then thickness along the vertical axis.
 
 ## Next: heptagrid
 

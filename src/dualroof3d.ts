@@ -13,7 +13,6 @@ import { loadPrefs, savePrefs, resetPrefs } from "./prefs.js";
 import { BUILD_ID } from "./build-id.js";
 import { FIVE_COLORS, tileFill } from "./geometry.js";
 import { paletteOptions } from "./schemes.js";
-import { surfacePositions } from "./roofgeom.js";
 import { createRoofView } from "./roofview.js";
 import { metalSky } from "./goldenview.js";
 import { pentaPatch, penroseSum } from "./pentapatch.js";
@@ -23,6 +22,8 @@ import type { DualFace, DualKind, DualRoof } from "./dualroof.js";
 import { solveFilm } from "./film.js";
 import type { Film } from "./film.js";
 import type { V3 } from "./solids.js";
+import { growth, strands } from "./growth.js";
+import type { Growth, Strand } from "./growth.js";
 import { contours, dashes, MOUNTAIN, VALLEY } from "./contour.js";
 import { createGammaSet } from "../vendor/pentagrid/lib/gamma.js";
 import { mountFloatingReticulum } from "../vendor/pentagrid/lib/reticulum.js";
@@ -58,6 +59,11 @@ const DEFAULTS = {
     gamma: [...PATCHES[0][2]] as number[],
     name: PATCHES[0][1],
     radius: 6,
+    /** how far both roofs have come from the grid, and how far they have risen */
+    grow: 1,
+    fold: 1,
+    roofLines: false,
+    regions: false,
     roof: 0.2,
     roofIso: false,
     roofColor: 0,
@@ -89,6 +95,10 @@ const roofEdgeRange = el<HTMLInputElement>("roofedge");
 const roofBallsSel = el<HTMLSelectElement>("roofballs");
 const ballSetSel = el<HTMLSelectElement>("ballset");
 const ballSizeRange = el<HTMLInputElement>("ballsize");
+const growRanges = [el<HTMLInputElement>("roofgrow"), el<HTMLInputElement>("dualgrow")];
+const foldRanges = [el<HTMLInputElement>("rooffold"), el<HTMLInputElement>("dualfold")];
+const roofLinesChk = el<HTMLInputElement>("rooflines");
+const regionsChk = el<HTMLInputElement>("regions");
 const sharpRange = el<HTMLInputElement>("sharp");
 const edgesChk = el<HTMLInputElement>("edges");
 const creasesChk = el<HTMLInputElement>("creases");
@@ -350,7 +360,7 @@ const halfHeight = { value: 1 };
  * toward you. That is one rotation for the lot, applied in the shader before each ball is
  * put in its place, and nothing is rebuilt as the camera moves.
  */
-function poolBalls(d: PentaRoof, D: DualRoof): void {
+function poolBalls(d: PentaRoof, D: DualRoof, G: Growth): void {
     const mode = roofBallsSel.value;
     if (mode === "none") return;
     const set = BALL_SETS[ballSetSel.value];
@@ -389,7 +399,7 @@ function poolBalls(d: PentaRoof, D: DualRoof): void {
                     legible = step(${READABLE.toFixed(2)}, figure * projectionMatrix[1][1] * halfHeight / away);`);
         };
         const mesh = new THREE.InstancedMesh(g, mat, at.length);
-        at.forEach((v, i) => mesh.setMatrixAt(i, m.makeTranslation(...d.point(v))));
+        at.forEach((v, i) => mesh.setMatrixAt(i, m.makeTranslation(...G.vertex(v))));
         mesh.onBeforeRender = (r, _s, camera) => {
             facing.value.setFromMatrix4(camera.matrixWorld);
             halfHeight.value = r.domElement.clientHeight / 2;
@@ -441,7 +451,7 @@ function frameOf(D: DualRoof): void {
             a.set(...D.centers[i]);
             b.set(...D.centers[j]);
             const along = b.clone().sub(a), l = along.length();
-            q.setFromUnitVectors(up, along.divideScalar(l));
+            q.setFromUnitVectors(up, along.divideScalar(l || 1));
             mesh.setMatrixAt(e, m.compose(a.add(b).multiplyScalar(0.5), q, s.set(1, l, 1)));
             if (colored) mesh.setColorAt(e, five[D.families[e]]);
         });
@@ -459,6 +469,10 @@ function summarize(): void {
     };
     const sharp = Number(sharpRange.value), heavy = Number(roofEdgeRange.value);
     const roofOn = Number(roofRange.value) > 0, dualOn = Number(dualRange.value) > 0;
+    const g = Number(growRanges[0].value), f = Number(foldRanges[0].value);
+    const stage = g === 0 ? "on the grid" : g === 1 && f === 1 ? "full" : `${pct(growRanges[0])}, ${f === 0 ? "flat" : `${pct(foldRanges[0])} folded`}`;
+    say("n-roof-grow", [stage, roofLinesChk.checked && "gridlines"]);
+    say("n-dual-grow", [stage, regionsChk.checked && "K-regions"]);
     say("n-roof-faces", [
         roofOn && opaque(roofRange),
         roofOn && (Number(roofColorRange.value) ? `${pct(roofColorRange)} color` : "gray"),
@@ -484,6 +498,38 @@ function summarize(): void {
     say("n-dual-vertices", [ballsSel.value !== "none" && `${chosen(ballsSel)} balls`]);
 }
 
+/** Lines in the five gridline colors, `width` pixels wide. */
+function gridlines(all: readonly Strand[], width: number, opacity: number): THREE.Object3D {
+    const g = new LineSegmentsGeometry(), five = FIVE_COLORS.map((c) => new THREE.Color(c));
+    g.setPositions(all.flatMap(({ a, b }) => [...a, ...b]));
+    g.setColors(all.flatMap(({ family }) => [0, 1].flatMap(() => five[family].toArray())));
+    return new LineSegments2(g, new LineMaterial({
+        vertexColors: true, linewidth: width, transparent: opacity < 1, opacity,
+    }));
+}
+
+/** A film let down with its face. Exact standing up; on the way, only the same shape scaled. */
+function lowered(film: Film, rise: number): Film {
+    if (rise === 1) return film;
+    const down = (z: number) => z * rise;
+    return {
+        ...film, creased: film.creased.map(down), film: film.film.map(down),
+        corners: film.corners.map(([x, y, z]): V3 => [x, y, z * rise]),
+    };
+}
+
+/** A film carried along by its corners to wherever a half-grown face has them. */
+function carried(film: Film, f: DualFace, D: DualRoof, rise: number): Film {
+    const corners = f.order.map((i) => D.centers[f.corners[i]]);
+    const at = film.hold.map(({ of, by }) => [0, 1, 2].map((k) => of.reduce((s, c, i) => s + corners[c][k] * by[i], 0)));
+    return {
+        ...film, corners,
+        xy: at.map(([x, y]): [number, number] => [x, y]),
+        creased: at.map((p) => p[2]),
+        film: at.map((p, i) => p[2] + (film.film[i] - film.creased[i]) * rise),
+    };
+}
+
 function draw(): void {
     summarize();
     rv.clear();
@@ -491,9 +537,13 @@ function draw(): void {
 
     const roofAlpha = Number(roofRange.value), dualAlpha = Number(dualRange.value);
     const sharp = Number(sharpRange.value);
+    const grow = Number(growRanges[0].value), fold = Number(foldRanges[0].value), rise = grow * fold;
+    const G = growth(roof, dual, grow, fold), D: DualRoof = { ...dual, centers: G.centers };
     const folds: number[] = [], isos: number[] = [];
     // Quarters of an index step, the same heights the roof's own isoglosses stand at.
-    const base = Math.min(...dual.centers.map((c) => c[2])), quarter = 1 / Math.sqrt(5) / 4;
+    // They rise with the surface, each keeping to its own place on it, and a level grid has none.
+    const level = rise > 1e-3;
+    const base = D.centers.reduce((a, c) => Math.min(a, c[2]), Infinity), quarter = (rise / Math.sqrt(5)) / 4;
     // Finer close up, and never so coarse that a fold cannot show its whole pattern
     const unit = Math.min(0.036, Math.max(0.018, 0.003 * radius));
 
@@ -504,11 +554,11 @@ function draw(): void {
         for (const f of dual.faces) {
             c.set(colorOf(f.kind));
             if (f.flat) {
-                const p = f.corners.map((i) => dual!.centers[i]);
+                const p = f.corners.map((i) => D.centers[i]);
                 const u = [0, 1, 2].map((k) => p[1][k] - p[0][k]), v = [0, 1, 2].map((k) => p[2][k] - p[0][k]);
                 const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-                const l = Math.hypot(...n);
-                if (isoChk.checked) isos.push(...contours(p, p.slice(2).map((_, i) => [0, i + 1, i + 2]), base, quarter));
+                const l = Math.hypot(...n) || 1;
+                if (isoChk.checked && level) isos.push(...contours(p, p.slice(2).map((_, i) => [0, i + 1, i + 2]), base, quarter));
                 for (let i = 1; i + 1 < p.length; i++) for (const q of [p[0], p[i], p[i + 1]]) {
                     pos.push(...q);
                     nrm.push(n[0] / l, n[1] / l, n[2] / l);
@@ -517,9 +567,14 @@ function draw(): void {
                 continue;
             }
             let sh = shaped.get(f.key);
-            if (!sh) shaped.set(f.key, (sh = shape(filmOf(f, dual), sharp)));
+            // Full grown, two faces with one key are copies and share a shape. Before that
+            // no two regions are alike, and each takes the mesh along with its own corners.
+            if (!sh) {
+                sh = shape(grow === 1 ? lowered(filmOf(f, dual), rise) : carried(filmOf(f, dual), f, D, rise), sharp);
+                if (grow === 1) shaped.set(f.key, sh);
+            }
             const { film, z, normals } = sh;
-            const place = placing(f, dual, film);
+            const place = placing(f, D, film);
             const where = film.xy.map(([x, y], i) => place.at(x, y, z[i]));
             // counter-clockwise from above, whichever way round it was solved
             const [a, b, d] = film.tris[0].map((i) => where[i]);
@@ -531,7 +586,7 @@ function draw(): void {
                     col.push(c.r, c.g, c.b);
                 }
             });
-            if (isoChk.checked) isos.push(...contours(where, film.tris, base, quarter));
+            if (isoChk.checked && level) isos.push(...contours(where, film.tris, base, quarter));
             if (creasesChk.checked && sharp > 0) for (const { run, mountain } of film.creases) {
                 // straight at every sharpness that has corners; bent in between
                 const path = sharp === 1 ? [where[run[0]], where[run[run.length - 1]]] : run.map((i) => where[i]);
@@ -552,8 +607,13 @@ function draw(): void {
         })));
         }
     }
-    frameOf(dual);
-    if (edgesChk.checked) rv.add(lines(dual.edges, dual, 0x2b2e35));
+    frameOf(D);
+    if (edgesChk.checked) rv.add(lines(dual.edges, D, 0x2b2e35));
+    if (regionsChk.checked) {
+        const start = growth(roof, dual, 0, 0).centers;
+        rv.add(gridlines(dual.edges.map(([a, b], e) => ({ a: start[a], b: start[b], family: dual!.families[e] })), 1.5, 0.55));
+    }
+    if (roofLinesChk.checked) rv.add(gridlines(strands(roof, G), 3.5, 1));
     if (isos.length) rv.add(loose(isos, 0x1d2026, 0.6));
     // A crease fades out as the face loses it, and a film has none to draw. Two pixels
     // wide, since the dots of a mountain fold are too small to see at one.
@@ -564,19 +624,19 @@ function draw(): void {
             color: 0x3a3d44, linewidth: 2, transparent: sharp < 1, opacity: sharp,
         })));
     }
-    poolBalls(roof, dual);
+    poolBalls(roof, dual, G);
 
-    if (roofAlpha > 0) {
-        const g = new THREE.BufferGeometry();
-        const at = surfacePositions(roof).pos, per = at.length / 3 / roof.faces.length;
+    const tiles = roof.faces.map((_, i) => G.tile(i));
+    if (roofAlpha > 0 && grow > 0) {
+        const g = new THREE.BufferGeometry(), per = 6;
+        const at = tiles.flatMap((t) => [0, 1, 2, 0, 2, 3].flatMap((i) => t[i]));
         g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
-        const level = Number(roofColorRange.value), hue: number[] = [];
+        const depth = Number(roofColorRange.value), hue: number[] = [];
         for (const f of roof.faces) {
-            const c = rhombColor(f.pair, level);
+            const c = rhombColor(f.pair, depth);
             for (let i = 0; i < per; i++) hue.push(c.r, c.g, c.b);
         }
         g.setAttribute("color", new THREE.Float32BufferAttribute(hue, 3));
-        g.translate(-roof.offset[0], -roof.offset[1], -roof.offset[2]);
         g.computeVertexNormals();
         const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
             color: 0xffffff, vertexColors: true, roughness: 0.7, metalness: 0, flatShading: true,
@@ -588,14 +648,17 @@ function draw(): void {
         rv.add(mesh);
     }
     const heavy = Number(roofEdgeRange.value);
-    if (heavy > 0) {
+    if (heavy > 0 && grow > 0) {
         const seen = new Set<string>(), pos: number[] = [];
-        for (const f of roof.faces) for (let i = 0; i < 4; i++) {
-            const a = f.vids[i], b = f.vids[(i + 1) % 4], k = a < b ? `${a}|${b}` : `${b}|${a}`;
-            if (seen.has(k)) continue;
-            seen.add(k);
-            pos.push(...roof.point(a), ...roof.point(b));
-        }
+        roof.faces.forEach((f, t) => {
+            for (let i = 0; i < 4; i++) {
+                const a = f.vids[i], b = f.vids[(i + 1) % 4], k = a < b ? `${a}|${b}` : `${b}|${a}`;
+                // neighbors share an edge once they have met, and until then have one each
+                if (grow === 1 && seen.has(k)) continue;
+                seen.add(k);
+                pos.push(...tiles[t][i], ...tiles[t][(i + 1) % 4]);
+            }
+        });
         // The first step is a hairline as faint as the faces allow. From there the slider is
         // the width in pixels, and the line firms up as it widens.
         const faint = 0.3 + roofAlpha * 0.7;
@@ -611,10 +674,9 @@ function draw(): void {
         net.renderOrder = 2;
         rv.add(net);
     }
-    if (roofIsoChk.checked) {
-        const at = roof.P.map((_, v) => (roof!.P[v] ? roof!.point(v) : [0, 0, 0] as V3));
+    if (roofIsoChk.checked && level) {
         const pos: number[] = [];
-        for (const { vids: v } of roof.faces) pos.push(...contours(at, [[v[0], v[1], v[2]], [v[0], v[2], v[3]]], base, quarter));
+        for (const t of tiles) pos.push(...contours(t, [[0, 1, 2], [0, 2, 3]], base, quarter));
         rv.add(loose(pos, 0x3d4353, 0.55));
     }
 }
@@ -738,7 +800,18 @@ for (const [range, v] of [[roofRange, prefs.roof], [dualRange, prefs.dual], [sha
     range.value = String(v);
     range.addEventListener("input", draw);
 }
+// One pair of numbers for both roofs, so each slider has a twin in the other's section
+for (const [twins, v] of [[growRanges, prefs.grow], [foldRanges, prefs.fold]] as const) {
+    for (const range of twins) {
+        range.value = String(v);
+        range.addEventListener("input", () => {
+            for (const t of twins) t.value = range.value;
+            draw();
+        });
+    }
+}
 for (const [chk, v] of [
+    [roofLinesChk, prefs.roofLines], [regionsChk, prefs.regions],
     [roofIsoChk, prefs.roofIso],
     [isoChk, prefs.iso], [edgesChk, prefs.edges], [creasesChk, prefs.creases],
 ] as const) {
@@ -763,6 +836,10 @@ function persist(): void {
         gamma: shown.length ? shown : prefs.gamma,
         name,
         radius,
+        grow: Number(growRanges[0].value),
+        fold: Number(foldRanges[0].value),
+        roofLines: roofLinesChk.checked,
+        regions: regionsChk.checked,
         roof: Number(roofRange.value),
         roofIso: roofIsoChk.checked,
         roofColor: Number(roofColorRange.value),
