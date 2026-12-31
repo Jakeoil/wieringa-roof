@@ -16,6 +16,7 @@ import { paletteOptions } from "./schemes.js";
 import { createRoofView } from "./roofview.js";
 import { metalSky } from "./goldenview.js";
 import { pentaPatch, penroseSum, RISES, LEVEL4 } from "./pentapatch.js";
+import { nthsRise } from "./zonohedra.js";
 import type { PentaRoof } from "./pentapatch.js";
 import { dualRoof } from "./dualroof.js";
 import type { DualFace, DualKind, DualRoof } from "./dualroof.js";
@@ -89,7 +90,7 @@ const called = (label: string): string => {
 const RISE_MENU: Readonly<Record<number, ReadonlyArray<readonly [string, string]>>> = {
     4: [["level", "level, two edge lengths"], ["lean", "½, true rhombs, leaning"]],
     5: [["golden", "½"]],
-    7: [["low", "1/(2√ρ), rhombs 1 and 3 alike"], ["high", "½√σ, rhombs 2 and 3 alike"]],
+    7: [["low", "1/(2√ρ), rhombs 1 and 3 alike"], ["sevenths", "ρ/2√(1+ρ), angles in sevenths"], ["high", "½√σ, rhombs 2 and 3 alike"]],
 };
 
 const PREFS_KEY = N === 5 ? "wr-dualroof" : N === 7 ? "wr-heptaroof" : "wr-tetraroof";
@@ -234,7 +235,7 @@ function take(): void {
     const gamma = set.values();
     const d = pentaPatch({
         gamma, radius, flip: set.getHeightFlip(),
-        rise: N === 7 ? (riseSel.value === "high" ? RISES.high : RISES.low) : undefined,
+        rise: N === 7 ? (riseSel.value === "high" ? RISES.high : riseSel.value === "sevenths" ? nthsRise(7) : RISES.low) : undefined,
         climbs: N === 4 && riseSel.value === "level" ? LEVEL4 : undefined,
     });
     if (!d) { held = "no rhombs here"; return; }

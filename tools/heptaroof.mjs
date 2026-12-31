@@ -3,6 +3,7 @@
 //   node tools/heptaroof.mjs
 
 import { pentaPatch, RISES } from "../dist/pentapatch.js";
+import { nthsRise } from "../dist/zonohedra.js";
 import { dualRoof } from "../dist/dualroof.js";
 import { growth } from "../dist/growth.js";
 import { solveFilm } from "../dist/film.js";
@@ -16,7 +17,7 @@ const deg = (r) => (r * 180) / Math.PI;
 // ── the three rhombs, and the heights that unite two of them ──
 const acute = (c, h) => { const k = (Math.cos((2 * Math.PI * c) / 7) + h * h) / (1 + h * h); return deg(Math.acos(Math.abs(k))); };
 console.log("rise            shape 1   shape 2   shape 3   (smaller angle)");
-for (const [n, h] of [["flat", 0], ["low", RISES.low], ["square 2", Math.sqrt(-Math.cos((4 * Math.PI) / 7))], ["pentagrid's 1/2", 0.5], ["high", RISES.high]]) {
+for (const [n, h] of [["flat", 0], ["low", RISES.low], ["square 2", Math.sqrt(-Math.cos((4 * Math.PI) / 7))], ["pentagrid's 1/2", 0.5], ["sevenths", nthsRise(7)], ["high", RISES.high]]) {
     console.log(`${n.padEnd(16)}${[1, 2, 3].map((c) => acute(c, h).toFixed(2).padStart(6)).join("    ")}   h = ${h.toFixed(4)}`);
 }
 if (Math.abs(acute(1, RISES.low) - acute(3, RISES.low)) > 1e-9) fail("low does not unite 1 and 3");
@@ -91,5 +92,21 @@ for (const [name, gamma] of Object.entries(PATCHES)) {
 }
 const wide = dualRoof(pentaPatch({ gamma: all(0.5), radius: 30 }), 7);
 if (wide.terraces !== 5) fail(`1/2 at radius 30: ${wide.terraces} terraces`);
+// ── a roof at the rise in sevenths: its folds, measured on the roof ──
+{
+    const d = pentaPatch({ gamma: Array(7).fill(1 / 7), radius: 12, rise: nthsRise(7) }), at = new Map(), folds = new Map();
+    for (const f of d.faces) f.vids.forEach((v, i) => { const w = f.vids[(i + 1) % 4], k = v < w ? `${v}|${w}` : `${w}|${v}`; at.set(k, [...(at.get(k) ?? []), f]); });
+    for (const [k, two] of at) {
+        if (two.length !== 2) continue;
+        const [p, q] = k.split("|").map((v) => d.point(Number(v))), e = q.map((x, i) => x - p[i]), L2 = e.reduce((s, x) => s + x * x, 0);
+        const away = two.map((f) => { const c = f.vids.map((v) => d.point(v)).reduce((s, r) => s.map((x, i) => x + r[i] / 4), [0, 0, 0]).map((x, i) => x - p[i]); const t = c.reduce((s, x, i) => s + x * e[i], 0) / L2; return c.map((x, i) => x - t * e[i]); });
+        const g = (Math.acos(away[0].reduce((s, x, i) => s + x * away[1][i], 0) / Math.hypot(...away[0]) / Math.hypot(...away[1])) * 180) / Math.PI;
+        const kind = two.every((f) => d.shape[f.id] !== 2) ? "without rhomb 2" : "with rhomb 2", s = (g * 7) / 180;
+        if (kind === "without rhomb 2" && Math.abs(s - Math.round(s)) > 1e-6) fail(`a fold between rhombs 1 and 3 is ${g.toFixed(3)}°`);
+        const key = `${kind}: ${g.toFixed(2)}°`; folds.set(key, (folds.get(key) ?? 0) + 1);
+    }
+    console.log(`folds at the rise in sevenths — ${[...folds].sort().map(([k, n]) => `${k} ×${n}`).join(", ")}`);
+}
+
 console.log(bad ? `\n${bad} problem${bad > 1 ? "s" : ""}` : "\nall checks passed");
 process.exit(bad ? 1 : 0);
