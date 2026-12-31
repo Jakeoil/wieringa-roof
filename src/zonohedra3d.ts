@@ -29,11 +29,12 @@ const SHAPE = ["#b9bcc6", "#e3c27e", "#8cb4d8", "#cd9163"];
 
 /** Heights worth a button: [label, what it does, the height]. */
 const HEIGHTS: Record<5 | 7, ReadonlyArray<readonly [string, string, number]>> = {
+    // the first is the one to use, and the rest are earlier tries
     7: [
+        ["ρ/2√(1+ρ)", "Seven's own rise: walls, rosette and normals as at the pentagrid's ½", nthsRise(7)],
         ["1/(2√ρ)", "Rhombs 1 and 3 are one shape, with diagonals σ to 1", uniteAt(7, 1, 3)],
         ["1/√(2σ)", "Rhomb 2 is a square", squareAt(7, 2)],
         ["½", "The pentagrid's height, for comparison", 0.5],
-        ["ρ/2√(1+ρ)", "The angles between faces of the 133 hexahedron are sevenths of a half-turn", nthsRise(7)],
         ["½√σ", "Rhombs 2 and 3 are one shape, with diagonals σ to ρ, and their normals meet", uniteAt(7, 2, 3)],
         ["√(ρ/2)", "Rhomb 3 is a square", squareAt(7, 3)],
     ],
@@ -64,7 +65,8 @@ const DEMOS: readonly Demo[] = [
 const SLAB_RADIUS = 5;
 
 const PREFS_KEY = "wr-zonohedra";
-const DEFAULTS = { n: 7, h: uniteAt(7, 2, 3), t: 0, rings: 6, normals: true, labels: true, opacity: 1, pieces: "whole", explode: 0, paint: "piece", show: "solid" };
+/** `chosen` marks settings saved since the heptagrid's rise was settled */
+const DEFAULTS = { chosen: false, n: 7, h: nthsRise(7), t: 0, rings: 6, normals: true, labels: true, opacity: 1, pieces: "whole", explode: 0, paint: "piece", show: "solid" };
 const prefs = loadPrefs(PREFS_KEY, DEFAULTS);
 
 const gridSel = el<HTMLSelectElement>("grid");
@@ -82,7 +84,7 @@ const labelsChk = el<HTMLInputElement>("labels");
 
 let n: 5 | 7 = prefs.n === 5 ? 5 : 7;
 // the exact numbers: a slider rounds what it is given to its own steps
-let h = prefs.h, t = prefs.t;
+let h = prefs.chosen || n === 5 ? prefs.h : DEFAULTS.h, t = prefs.t;
 
 const rv = createRoofView(el<HTMLDivElement>("view"));
 {
@@ -389,6 +391,7 @@ function dress(): void {
         b.addEventListener("click", () => { setRise(v); frame(); });
         return b;
     }));
+    if (n === 7) row.children[0].after(Object.assign(document.createElement("span"), { textContent: "earlier tries" }));
     const pull = el<HTMLElement>("centers");
     const edge = document.createElement("button");
     edge.textContent = "one edge";
@@ -411,7 +414,7 @@ gridSel.addEventListener("input", () => {
     ringsRange.value = String(n - 1);
     t = 0;
     axisRange.value = "0";
-    setRise(n === 5 ? 0.5 : uniteAt(7, 2, 3));
+    setRise(nthsRise(n));
     frame();
 });
 dress();
@@ -477,7 +480,7 @@ el<HTMLButtonElement>("side").addEventListener("click", look(-10, 0, 0.6));
 
 function persist(): void {
     savePrefs(PREFS_KEY, {
-        n, h, t, rings: Number(ringsRange.value), opacity: Number(opacityRange.value),
+        chosen: true, n, h, t, rings: Number(ringsRange.value), opacity: Number(opacityRange.value),
         normals: normalsChk.checked, labels: labelsChk.checked,
         pieces: piecesSel.value, explode: Number(explodeRange.value), paint: paintSel.value, show: showSel.value,
     });

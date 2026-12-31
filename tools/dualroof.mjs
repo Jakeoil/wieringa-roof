@@ -191,8 +191,10 @@ for (let i = 0; i < 12; i++) check(`random ${i}`, pentaPatch({ gamma: Array.from
     console.log(`${films.size} films to solve in all`);
 }
 
-check("decagon, open", pentaPatch({ gamma: [0, 0, 0, 0, 0], radius: 12, openSingular: true }), { disc: false });
-check("couple, open", pentaPatch({ gamma: [0, 0, 0.5, 0.5, 0], radius: 12, openSingular: true }), { disc: false });
+// with the holes left as holes. tools/gems.mjs has them filled
+const holes = (gamma) => ({ ...pentaPatch({ gamma, radius: 12, openSingular: true }), gems: [] });
+check("decagon, open", holes([0, 0, 0, 0, 0]), { disc: false });
+check("couple, open", holes([0, 0, 0.5, 0.5, 0]), { disc: false });
 for (const [label, gen] of [["Pe5", 3], ["Deca", 3], ["Sun", 3], ["Star", 3]]) {
     const log = console.log;
     console.log = () => {};

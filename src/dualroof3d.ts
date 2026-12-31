@@ -17,6 +17,7 @@ import { createRoofView } from "./roofview.js";
 import { metalSky } from "./goldenview.js";
 import { pentaPatch, penroseSum, RISES, LEVEL4 } from "./pentapatch.js";
 import { nthsRise } from "./zonohedra.js";
+import { facets, isCap } from "./gems.js";
 import type { PentaRoof } from "./pentapatch.js";
 import { dualRoof } from "./dualroof.js";
 import type { DualFace, DualKind, DualRoof } from "./dualroof.js";
@@ -74,9 +75,21 @@ const ANTI: Patches = N === 7 ? uniform([1, 14], [3, 14], [5, 14], [1, 2]) : N =
 const MIN_RADIUS = 1;
 const MAX_RADIUS = 40;
 
+/** Grids with points where three or more lines meet, each point holding a gem. */
+const SINGULAR: Patches = N === 7 ? [
+    ["All four hexahedra", "all four", [0, 0, 0.5, 0, 0.5, 0.5, 0.5]],
+    ["Seven lines at a point", "0", [0, 0, 0, 0, 0, 0, 0]],
+    ["Six lines at a point", "six lines", [0.5, 0, 0, 0, 0, 0, 0]],
+] : N === 5 ? [
+    ["Couple", "Couple", [0, 0, 0.5, 0.5, 0]],
+    ["Octagon", "Octagon", [0, 0, 0, 0, 0.5]],
+    ["Decagon", "Decagon", [0, 0, 0, 0, 0]],
+] : [["Four lines at a point", "0", [0, 0, 0, 0]]];
+
 /** The notation for a patch, by its button's label, where all its offsets are one fraction. */
-const NOTATION: Readonly<Record<string, string>> = Object.fromEntries([...PATCHES, ...ANTI].flatMap(([, label, g]) => {
+const NOTATION: Readonly<Record<string, string>> = Object.fromEntries([...PATCHES, ...ANTI, ...SINGULAR].flatMap(([, label, g]) => {
     if (!g.every((v) => v === g[0])) return [];
+    if (g[0] === 0) return [[label, `<span class="pn">P<sub>${N}</sub>(0)</span>`]];
     const b = [2, 3, 4, 5, 7, 10, 14].find((d) => Math.abs(g[0] * d - Math.round(g[0] * d)) < 1e-9);
     return b ? [[label, lutfalla(Math.round(g[0] * b), b)]] : [];
 }));
@@ -86,11 +99,14 @@ const called = (label: string): string => {
     return !p ? label : /^\d/.test(label) ? p : `${label} ${p}`;
 };
 
-/** The heights offered for each grid, first the default: [saved name, label]. */
+/**
+ * The heights offered for each grid, first the default: [saved name, label]. A heptagrid's
+ * is `nthsRise`; its other two were earlier tries, and stay in the menu under that name.
+ */
 const RISE_MENU: Readonly<Record<number, ReadonlyArray<readonly [string, string]>>> = {
     4: [["level", "level, two edge lengths"], ["lean", "½, true rhombs, leaning"]],
     5: [["golden", "½"]],
-    7: [["low", "1/(2√ρ), rhombs 1 and 3 alike"], ["sevenths", "ρ/2√(1+ρ), angles in sevenths"], ["high", "½√σ, rhombs 2 and 3 alike"]],
+    7: [["sevenths", "ρ/2√(1+ρ)"], ["alike13", "1/(2√ρ), rhombs 1 and 3 alike"], ["alike23", "½√σ, rhombs 2 and 3 alike"]],
 };
 
 const PREFS_KEY = N === 5 ? "wr-dualroof" : N === 7 ? "wr-heptaroof" : "wr-tetraroof";
@@ -107,6 +123,8 @@ const DEFAULTS = {
     fold: 1,
     roofLines: false,
     regions: false,
+    /** how solid the gems are */
+    gems: 0.75,
     roof: 0.2,
     roofIso: false,
     roofColor: 0,
@@ -124,10 +142,11 @@ const DEFAULTS = {
     balls: "none",
 };
 const prefs = loadPrefs(PREFS_KEY, DEFAULTS);
-if (prefs.gamma.length !== 5 || !prefs.gamma.every(Number.isFinite)) prefs.gamma = [...DEFAULTS.gamma];
+if (prefs.gamma.length !== N || !prefs.gamma.every(Number.isFinite)) prefs.gamma = [...DEFAULTS.gamma];
 
 const statusEl = el<HTMLElement>("status");
 const paletteSel = el<HTMLSelectElement>("palette");
+const gemsRange = el<HTMLInputElement>("gems");
 const roofRange = el<HTMLInputElement>("roof");
 const dualRange = el<HTMLInputElement>("dual");
 const titleEl = el<HTMLElement>("patchname");
@@ -227,22 +246,17 @@ let shown: number[] = [];
 /**
  * Take the patch the reticulum asks for, or keep the last good one and say why.
  *
- * A singular grid has no answer where three lines meet, so it is refused. The dials pass
- * through such points on the way to somewhere else, so it may not blank the page.
+ * A singular grid has no tiling where three lines meet, and a gem stands there instead.
  */
 function take(): void {
     const t0 = performance.now();
     const gamma = set.values();
     const d = pentaPatch({
-        gamma, radius, flip: set.getHeightFlip(),
-        rise: N === 7 ? (riseSel.value === "high" ? RISES.high : riseSel.value === "sevenths" ? nthsRise(7) : RISES.low) : undefined,
+        gamma, radius, flip: set.getHeightFlip(), openSingular: true,
+        rise: N === 7 ? (riseSel.value === "alike23" ? RISES.high : riseSel.value === "alike13" ? RISES.low : nthsRise(7)) : undefined,
         climbs: N === 4 && riseSel.value === "level" ? LEVEL4 : undefined,
     });
     if (!d) { held = "no rhombs here"; return; }
-    if (d.singular) {
-        held = `this γ is singular — ${d.singular} point${d.singular === 1 ? "" : "s"} where three or more grid lines meet`;
-        return;
-    }
     roof = d;
     dual = dualRoof(d, N);
     shown = gamma;
@@ -469,6 +483,66 @@ function poolBalls(d: PentaRoof, D: DualRoof, G: Growth): void {
     }
 }
 
+// ── the gems ──────────────────────────────────────────────────────
+
+/**
+ * A gem's color, from the Exceptional page: pink for a saddle, green for a peak or pit, and
+ * lavender from five lines up. Blue for four, which that page never has.
+ */
+function gemColor(kind: string): string {
+    if (kind.length > 4) return "#7b63c8";
+    if (kind.length === 4) return "#4f8fe0";
+    // the heptagrid has two of each, told apart by shade
+    if (isCap(kind, N)) return kind === "223" ? "#17a08a" : "#5fd45f";
+    return kind === "124" ? "#f0567c" : "#d45fc4";
+}
+
+/** The kinds in this patch, fewest lines first, with how many of each. */
+const gemKinds = (): Array<[string, number]> => {
+    const by = new Map<string, number>();
+    for (const g of roof?.gems ?? []) by.set(g.kind, (by.get(g.kind) ?? 0) + 1);
+    return [...by].sort(([a], [b]) => a.length - b.length || a.localeCompare(b));
+};
+
+/**
+ * Cut stones: flat facets, a hard shine, and the far side seen through the near one. The
+ * far facets are drawn first and brighter, as light comes back up out of a real one.
+ */
+function drawGems(d: PentaRoof, G: Growth, grow: number, rise: number): void {
+    const solid = Number(gemsRange.value);
+    if (!d.gems.length || solid === 0 || grow === 0) return;
+    const pos: number[] = [], col: number[] = [], edge: number[] = [], c = new THREE.Color();
+    d.gems.forEach((gem, i) => {
+        const at = G.centers[d.faces.length + i];
+        c.set(gemColor(gem.kind));
+        for (const f of facets(gem)) {
+            const p = f.map((q): V3 => [at[0] + grow * (q[0] - gem.center[0]), at[1] + grow * (q[1] - gem.center[1]), rise * q[2]]);
+            // a flipped roof turns the solid over, and its facets still face out
+            for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...p[k]); col.push(c.r, c.g, c.b); }
+            p.forEach((q, k) => { const r = p[(k + 1) % 4]; if (q.join() < r.join()) edge.push(...q, ...r); });
+        }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    for (const back of [true, false]) {
+        const mesh = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({
+            vertexColors: true, flatShading: true, roughness: 0.06, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.03,
+            envMap: metalSky(), envMapIntensity: back ? 1.5 : 1,
+            side: back ? THREE.BackSide : THREE.FrontSide,
+            transparent: solid < 1, opacity: back ? solid : solid * 0.72 + (solid === 1 ? 0.28 : 0), depthWrite: solid === 1,
+        }));
+        mesh.renderOrder = back ? 3 : 4;
+        rv.add(mesh);
+    }
+    const lg = new LineSegmentsGeometry();
+    lg.setPositions(edge);
+    const net = new LineSegments2(lg, new LineMaterial({ color: 0xffffff, linewidth: 1.6, transparent: true, opacity: 0.85 }));
+    net.renderOrder = 5;
+    rv.add(net);
+}
+
 /** The Exceptional page's sizes, so a stick is a stick on both. */
 const BALL = 0.062, STICK = 0.026;
 
@@ -532,6 +606,10 @@ function summarize(): void {
     const roofOn = Number(roofRange.value) > 0, dualOn = Number(dualRange.value) > 0;
     const g = Number(growRanges[0].value), f = Number(foldRanges[0].value);
     const stage = g === 0 ? "on the grid" : g === 1 && f === 1 ? "full" : `${pct(growRanges[0])}, ${f === 0 ? "flat" : `${pct(foldRanges[0])} folded`}`;
+    const found = gemKinds();
+    el<HTMLElement>("s-gems").hidden = found.length === 0;
+    say("n-gems", [Number(gemsRange.value) > 0 && opaque(gemsRange)]);
+    el<HTMLElement>("gemlist").innerHTML = found.map(([k, m]) => `<span><i style="background:${gemColor(k)}"></i>${m} × ${k}</span>`).join("");
     say("n-roof-grow", [stage, roofLinesChk.checked && "gridlines"]);
     say("n-dual-grow", [stage, regionsChk.checked && "K-regions"]);
     say("n-roof-faces", [
@@ -613,7 +691,7 @@ function draw(): void {
         const pos: number[] = [], nrm: number[] = [], col: number[] = [];
         const c = new THREE.Color();
         for (const f of dual.faces) {
-            c.set(N === 5 ? colorOf(f.kind) : heptaColor(f));
+            c.set(N === 5 && !f.gem ? colorOf(f.kind) : heptaColor(f));
             if (f.flat) {
                 const p = f.corners.map((i) => D.centers[i]);
                 const u = [0, 1, 2].map((k) => p[1][k] - p[0][k]), v = [0, 1, 2].map((k) => p[2][k] - p[0][k]);
@@ -686,6 +764,7 @@ function draw(): void {
         })));
     }
     poolBalls(roof, dual, G);
+    drawGems(roof, G, grow, rise);
 
     const tiles = roof.faces.map((_, i) => G.tile(i));
     if (roofAlpha > 0 && grow > 0) {
@@ -749,7 +828,7 @@ function report(): void {
     const g = shown.map((v) => String(Number(v.toFixed(4)))).join(", ");
     statusEl.textContent =
         (held ? `Holding the last patch: ${held}. ` : "") +
-        `${roof.faces.length} rhombi → ${dual.faces.length} dual faces, ${dual.edges.length} sides, ` +
+        `${roof.faces.length} rhombi${roof.gems.length ? ` and ${roof.gems.length} gem${roof.gems.length === 1 ? "" : "s"}` : ""} → ${dual.faces.length} dual faces, ${dual.edges.length} sides, ` +
         `${dual.creases.length} creases · γ = (${g}) · Σγ = ${Number(shown.reduce((a, b) => a + b, 0).toFixed(4))}${N === 5 && penroseSum(shown) === null ? ", not Penrose" : ""}${N === 4 ? "" : ` · ${dual.terraces} terrace${dual.terraces === 1 ? "" : "s"}`} · ${took.toFixed(0)} ms`;
     statusEl.classList.toggle("held", held !== "");
 }
@@ -764,7 +843,7 @@ const reach = (): number => {
 
 function rebuild(reframe = false): void {
     take();
-    titleEl.innerHTML = `${called(name in NOTATION || [...PATCHES, ...ANTI].some(([, l]) => l === name) ? name : "by dial")} · radius ${radius}`;
+    titleEl.innerHTML = `${called(name in NOTATION || [...PATCHES, ...ANTI, ...SINGULAR].some(([, l]) => l === name) ? name : "by dial")} · radius ${radius}`;
     draw();
     report();
     if (reframe) rv.frame(reach() * 1.15);
@@ -809,12 +888,12 @@ set.onChange(() => {
     // The panel's title is the preset's name once one is chosen, and stays when a dial
     // moves. The patch's own name is only claimed while the offsets are that preset's.
     const now = set.values();
-    const same = [...PATCHES, ...ANTI].find(([, , g]) => g.every((v, i) => Math.abs(v - now[i]) < 1e-9));
+    const same = [...PATCHES, ...ANTI, ...SINGULAR].find(([, , g]) => g.every((v, i) => Math.abs(v - now[i]) < 1e-9));
     name = same ? same[1] : "by dial";
     soon();
 });
 
-for (const [host, list] of [["patches", PATCHES], ["anti", ANTI]] as const) for (const [title, label, gamma] of list) {
+for (const [host, list] of [["patches", PATCHES], ["anti", ANTI], ["singular", SINGULAR]] as const) for (const [title, label, gamma] of list) {
     const b = document.createElement("button");
     b.type = "button";
     b.innerHTML = called(label);
@@ -835,6 +914,12 @@ if (N === 7) {
 }
 if (N !== 5) document.title = `${N === 7 ? "Heptagrid" : "Tetragrid"} Roof — Wieringa Roof`;
 riseSel.replaceChildren(...RISE_MENU[N].map(([v, label]) => new Option(label, v)));
+if (N === 7) {
+    const old = document.createElement("optgroup");
+    old.label = "earlier tries";
+    old.append(...Array.from(riseSel.options).slice(1));
+    riseSel.append(old);
+}
 riseSel.value = prefs.rise;
 if (!riseSel.value) riseSel.value = DEFAULTS.rise;
 riseSel.addEventListener("input", () => rebuild());
@@ -850,7 +935,7 @@ if (N !== 5) {
 } else riseSel.closest("label")!.hidden = true;
 
 prefs.palette = paletteOptions(paletteSel, "groups", prefs.palette);
-for (const [range, v] of [[roofRange, prefs.roof], [dualRange, prefs.dual], [sharpRange, prefs.sharp], [ballSizeRange, prefs.ballSize],
+for (const [range, v] of [[gemsRange, prefs.gems], [roofRange, prefs.roof], [dualRange, prefs.dual], [sharpRange, prefs.sharp], [ballSizeRange, prefs.ballSize],
     [roofColorRange, prefs.roofColor], [roofEdgeRange, prefs.roofEdge]] as const) {
     range.value = String(v);
     range.addEventListener("input", draw);
@@ -897,6 +982,7 @@ function persist(): void {
         fold: Number(foldRanges[0].value),
         roofLines: roofLinesChk.checked,
         regions: regionsChk.checked,
+        gems: Number(gemsRange.value),
         roof: Number(roofRange.value),
         roofIso: roofIsoChk.checked,
         roofColor: Number(roofColorRange.value),

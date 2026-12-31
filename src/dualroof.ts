@@ -10,6 +10,7 @@
 
 import type { RoofData } from "./roofgeom.js";
 import type { V3 } from "./solids.js";
+import type { Gem } from "./gems.js";
 
 /**
  * What a dual face is.
@@ -44,10 +45,12 @@ export interface DualFace {
      */
     key: string;
     order: number[];
+    /** true when one of its corners is the middle of a singular point's solid */
+    gem: boolean;
 }
 
 export interface DualRoof {
-    /** the center of every rhomb, where `RoofData.point` puts it, parallel to `faces` */
+    /** the center of every rhomb, where `RoofData.point` puts it, parallel to `faces`, then of every gem */
     centers: V3[];
     faces: DualFace[];
     /** sides of the dual faces, each once, as pairs of `centers` */
@@ -146,9 +149,12 @@ function crease(c: readonly V3[]): number[][] {
  * The dual of a roof. A vertex gets a face only when its rhombi close up round it, so
  * the rim of the patch and the edge of a hole get none.
  *
+ * A singular point is one crossing of k lines, so its 2k-gon is one tile here and the middle
+ * of its solid is one corner of the dual, with 2k sides leaving it instead of four.
+ *
  * `families` is how many the grid has. Every rhomb angle is a multiple of π over it.
  */
-export function dualRoof(d: RoofData, families = 5): DualRoof {
+export function dualRoof(d: RoofData & { gems?: readonly Gem[] }, families = 5): DualRoof {
     const centers: V3[] = d.faces.map((f) => {
         const c: V3 = [0, 0, 0];
         for (const v of f.vids) {
@@ -157,6 +163,13 @@ export function dualRoof(d: RoofData, families = 5): DualRoof {
         }
         return c;
     });
+    const gems = d.gems ?? [], rhombs = d.faces.length;
+    for (const g of gems) centers.push(g.center);
+    // every tile alike: its corners, and which family each side runs along
+    const tiles = [
+        ...d.faces.map((f) => ({ vids: f.vids as readonly number[], along: [f.dirs[0], f.dirs[1], f.dirs[0], f.dirs[1]] as readonly number[] })),
+        ...gems.map((g) => ({ vids: g.rim as readonly number[], along: g.along as readonly number[] })),
+    ];
 
     // the terrace each center lies on: its rhomb's middle index
     const terrace = d.faces.map((f) => Math.round(f.vids.reduce((a, v) => a + d.indexAt(v), 0) / 4));
@@ -172,10 +185,11 @@ export function dualRoof(d: RoofData, families = 5): DualRoof {
     // by, both going counter-clockwise from above.
     interface Wedge { face: number; from: number; to: number; units: number }
     const wedges = new Map<number, Wedge[]>();
-    d.faces.forEach((f, face) => {
-        for (let i = 0; i < 4; i++) {
+    tiles.forEach((f, face) => {
+        const m = f.vids.length;
+        for (let i = 0; i < m; i++) {
             const o = d.point(f.vids[i]);
-            const a = f.vids[(i + 1) % 4], b = f.vids[(i + 3) % 4];
+            const a = f.vids[(i + 1) % m], b = f.vids[(i + m - 1) % m];
             const u = d.point(a), w = d.point(b);
             const x1 = u[0] - o[0], y1 = u[1] - o[1], x2 = w[0] - o[0], y2 = w[1] - o[1];
             const turn = Math.atan2(x1 * y2 - y1 * x2, x1 * x2 + y1 * y2);
@@ -209,9 +223,11 @@ export function dualRoof(d: RoofData, families = 5): DualRoof {
 
         const corners = ring.map((w) => w.face);
         const n = corners.length;
-        const low = Math.min(...corners.map((c) => terrace[c]));
+        // the middle of a gem is on no terrace either
+        const gem = corners.some((c) => c >= rhombs);
+        const low = Math.min(...corners.map((c) => terrace[c] ?? Infinity));
         const floor = Math.min(...corners.map((c) => centers[c][2]));
-        const { key, order } = canonical(ring.map((w) => `${w.units}${uneven
+        const { key, order } = canonical(ring.map((w) => `${w.units}${uneven || gem
             ? `@${Math.abs(centers[w.face][2] - floor).toFixed(4)}`
             : "abcdefg"[terrace[w.face] - low] ?? "?"}`));
         const code = canonical(ring.map((w) => String(w.units))).key.replaceAll(" ", "");
@@ -219,8 +235,8 @@ export function dualRoof(d: RoofData, families = 5): DualRoof {
         // Having every neighbor on one side is not enough: the `pentagon` at index 2 or
         // 3 has that too, and it is not the center of a rhomb group.
         const index = d.indexAt(vid);
-        const extreme = penrose && (index < lower || index > upper);
-        const kind = (extreme ? EXTREME[code] : families === 5 ? SHAPES[code] : undefined) ?? SIDES[n];
+        const extreme = penrose && !gem && (index < lower || index > upper);
+        const kind = (extreme ? EXTREME[code] : families === 5 && !gem ? SHAPES[code] : undefined) ?? SIDES[n];
         if (!kind) throw new Error(`vertex ${vid}: no name for star ${code} at index ${index}`);
 
         let p = creased.get(key);
@@ -229,16 +245,15 @@ export function dualRoof(d: RoofData, families = 5): DualRoof {
         const mirrored = (order[0] + 1) % n !== order[1];
         const panels = p.map((q) => (mirrored ? [...q].reverse() : q).map((i) => order[i]));
         const flat = panels.length === 1;
-        faces.push({ vid, kind, star: code, corners, flat, panels, key, order });
+        faces.push({ vid, kind, star: code, corners, flat, panels, key, order, gem });
 
         for (let i = 0; i < n; i++) {
             const a = corners[i], b = corners[(i + 1) % n];
             // The side between corner i and the next crosses the roof edge the walk took,
-            // from this vertex to `ring[i].to`. Sides 0-1 and 2-3 of a rhomb run along
-            // `dirs[0]`, the other two along `dirs[1]`.
-            const { vids, dirs } = d.faces[a];
+            // from this vertex to `ring[i].to`.
+            const { vids, along } = tiles[a];
             const u = vids.indexOf(vid), v = vids.indexOf(ring[i].to);
-            const family = dirs[Math.min(u, v) % 2 === 0 && Math.abs(u - v) === 1 ? 0 : 1];
+            const family = along[(u + 1) % vids.length === v ? u : v];
             edges.set(a < b ? `${a}|${b}` : `${b}|${a}`, a < b ? [a, b, family] : [b, a, family]);
         }
         const folds = new Set<string>();

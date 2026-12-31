@@ -24,6 +24,9 @@
 // `2/√5` on the way out, so every consumer downstream — `goldenview`, the zonohedra,
 // the readings — sees the conventions it already has. pentagrid-lib.md §2.
 
+import { gapsOf } from "./gems.js";
+import type { Gem } from "./gems.js";
+import { nthsRise } from "./zonohedra.js";
 import { makeDirections, collectRhombs, vertexIndex } from "../vendor/pentagrid/lib/grow.js";
 import type { RoofData, RoofFaceInfo } from "./roofgeom.js";
 import type { V3 } from "./solids.js";
@@ -43,6 +46,8 @@ const RISE = 0.5;
  * rather than integrated along edges.
  */
 export interface PentaRoof extends RoofData {
+    /** With `openSingular`, the solid that stands in each hole. Empty otherwise. */
+    gems: Gem[];
     /** K-tuple per vertex id, parallel to `P` */
     n: (number[] | null)[];
     /**
@@ -97,7 +102,7 @@ export interface PentaPatchOptions {
     vscale?: number;
     /**
      * How far each generator climbs, against a flat length of 1. Half makes every rhomb of
-     * a pentagrid golden, and is the default there. See `RISES` for seven.
+     * a pentagrid golden, and is the default there. For seven it is `nthsRise`.
      */
     rise?: number;
     /**
@@ -118,7 +123,8 @@ export interface PentaPatchOptions {
 export const LEVEL4: readonly number[] = [0, 1, 2, 3].map((j) => Math.cos((3 * Math.PI * j) / 4 + Math.PI / 8) / 2);
 
 /**
- * The heights at which a heptagrid's rhombs come closest to being one shape.
+ * Two earlier tries at a heptagrid's rise, kept to compare: `nthsRise` is the one to use.
+ * These are where its rhombs come closest to being one shape.
  *
  * Generators `(vⱼ, h)` c steps apart have dot product `cos(2πc/n) + h²`, and two shapes are
  * one rhomb when theirs are equal and opposite. At five that is a single pair, met at
@@ -170,7 +176,7 @@ export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
     const gamma = o.gamma ?? GAMMA_SINGULAR;
     const N = gamma.length;
     const sum = penroseSum(gamma), penrose = N === 5 ? sum : null;
-    const rise = o.rise ?? (N === 7 ? RISES.low : RISE);
+    const rise = o.rise ?? (N === 7 ? nthsRise(7) : RISE);
     // edges come out 1 long once lifted
     const climbs = o.climbs;
     const unit = climbs ? 1 / Math.sqrt(climbs.reduce((s, h) => s + (1 + h * h) / N, 0)) : N === 5 && rise === RISE ? TO_UNIT_EDGE : 1 / Math.hypot(1, rise);
@@ -322,6 +328,48 @@ export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
         };
     });
 
+    // ── the gems ──────────────────────────────────────────────────
+    // Close to a singular point the lines through it cut the grid into 2k wedges, and each
+    // wedge is a vertex of the 2k-gon. Walking round it crosses the lines one at a time.
+    const gems: Gem[] = [], gemFrom: [number, number][] = [];
+    if (o.openSingular) {
+        const here = new Map<number, { x: number; y: number; on: Set<number> }>();
+        for (const [t, id] of pointOf) {
+            const g = here.get(id) ?? { x: t.x0, y: t.y0, on: new Set<number>() };
+            g.on.add(t.j).add(t.k);
+            here.set(id, g);
+        }
+        const spot = (K: readonly number[]): [number, number] => [0, 1].map((c) => K.reduce((s, k, j) => s + k * dirs[j][c], 0)) as [number, number];
+        for (const { x, y, on } of here.values()) {
+            const S = [...on].sort((a, b) => a - b), k = S.length;
+            const low = dirs.map((v, j) => {
+                const at = x * v[0] + y * v[1] + gamma[j];
+                return on.has(j) ? Math.round(at) : Math.ceil(at);
+            });
+            const E = S.map((j): V3 => [dirs[j][0] * unit, dirs[j][1] * unit, (climbs ? climbs[j] : rise) * unit * (flip ? -1 : 1)]);
+            const [bx, by] = spot(low);
+            const mid = S.reduce((p, j) => [p[0] + dirs[j][0] / 2, p[1] + dirs[j][1] / 2], [bx, by]);
+            if (R !== undefined && !TRIM.every(([a, b]) => Math.abs(mid[0] * a + mid[1] * b) <= R)) continue;
+            // the wedges, by the angles at which a line is crossed
+            const cross = S.flatMap((j) => [1, 3].map((q) => ({ j, a: (Math.atan2(dirs[j][1], dirs[j][0]) + (q * Math.PI) / 2 + 4 * Math.PI) % (2 * Math.PI) })))
+                .sort((p, q) => p.a - q.a);
+            const rim = cross.map(({ a }, i) => {
+                const b = i + 1 < cross.length ? cross[i + 1].a : cross[0].a + 2 * Math.PI, d = (a + b) / 2;
+                const K = low.map((v, j) => (on.has(j) && dirs[j][0] * Math.cos(d) + dirs[j][1] * Math.sin(d) > 0 ? v + 1 : v));
+                const [px, py] = spot(K);
+                return vid(px, py, K);
+            });
+            const z0 = climbs ? low.reduce((s, v, j) => s + v * climbs[j], 0) : height(low) * rise;
+            const base: V3 = [bx * unit, by * unit, z0 * unit * (flip ? -1 : 1)];
+            gems.push({
+                families: S, kind: gapsOf(S, N), base, edges: E, rim,
+                along: cross.map((_, i) => cross[(i + 1) % (2 * k)].j),
+                center: [0, 1, 2].map((c) => base[c] + E.reduce((s, e) => s + e[c] / 2, 0)) as V3,
+            });
+            gemFrom.push([x, y]);
+        }
+    }
+
     // ── the index range ──────────────────────────────────────────
     let lo = Infinity, hi = -Infinity;
     for (const n of idx) {
@@ -344,15 +392,23 @@ export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
     const offset: V3 = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
 
     const slide = [0, 1].map((k) => dirs.reduce((s, v, j) => s + (gamma[j] + (N % 2 ? 0 : 0.5)) * v[k], 0));
-    const from = kept.map((t): [number, number] => [
-        ((N / 2) * t.x0 + slide[0]) * unit - offset[0],
-        ((N / 2) * t.y0 + slide[1]) * unit - offset[1],
+    // the rhombs' crossings, then the gems'
+    const from = [...kept.map((t) => [t.x0, t.y0]), ...gemFrom].map(([x, y]): [number, number] => [
+        ((N / 2) * x + slide[0]) * unit - offset[0],
+        ((N / 2) * y + slide[1]) * unit - offset[1],
     ]);
+    const placed = (p: V3): V3 => [p[0] - offset[0], p[1] - offset[1], p[2] * vscale - offset[2]];
+    for (const g of gems) {
+        g.base = placed(g.base);
+        g.center = placed(g.center);
+        g.edges = g.edges.map(([a, b, c]): V3 => [a, b, c * vscale]);
+    }
 
     return {
         P,
         n,
         singular,
+        gems,
         from,
         families: N,
         step: rise * unit * Math.abs(vscale),

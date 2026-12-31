@@ -46,6 +46,9 @@
     #grids a { flex: 1; text-align: center; padding: 5px 0; color: var(--ink-soft); text-decoration: none; }
     #grids a + a { border-left: 1px solid #bbb; }
     #grids a[aria-current] { background: var(--ink); color: #fff; }
+    #rise { max-width: 185px; }
+    #gemlist { display: flex; flex-wrap: wrap; gap: 3px 12px; }
+    #gemlist i { display: inline-block; width: 11px; height: 11px; margin-right: 5px; transform: rotate(45deg) scale(0.8); }
     sub { line-height: 0; }
     .pn { white-space: nowrap; }
     .frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; font-size: 0.72em; line-height: 1.05; margin-left: 2px; }
@@ -102,9 +105,18 @@
             <div>
                 <div class="row" id="patches"></div>
                 <div class="row" id="anti"><span class="cap">Anti-Penrose</span></div>
+                <div class="row" id="singular"><span class="cap">Singular</span></div>
                 <label title="How far each step of the index climbs">Rise <select id="rise"></select></label>
                 <label>Radius <input type="number" id="radius" min="1" max="40" step="1"></label>
                 <div class="row" id="reticulum-buttons"></div>
+            </div>
+        </details>
+
+        <details id="s-gems" open hidden>
+            <summary>Gems <span id="n-gems"></span></summary>
+            <div>
+                <div id="gemlist" title="By the gaps between the lines that meet there"></div>
+                <label title="How solid the gems are. At the left they are gone and the holes show">Opacity <input type="range" id="gems" min="0" max="1" step="0.05"></label>
             </div>
         </details>
 
@@ -209,11 +221,10 @@
 </p>
 <p data-n="7">
     Lines in seven directions make <strong>three rhombs</strong> in place of two. No height
-    makes all three alike, but two heights each make a pair alike, and both come from the
-    heptagon's diagonals ρ and σ. <a href="./zonohedra.html">Zonohedra</a> has the solids
-    these rhombs belong to. Color the rhomb roof by shape to match it. A third rise, <strong>angles
-    in sevenths</strong>, makes no two alike, but it is the one most like the pentagrid's ½, and
-    Zonohedra shows why.
+    makes all three alike. The one used here is <strong>ρ/2√(1+ρ)</strong>, where ρ is the
+    heptagon's short diagonal. Put the pentagon's φ for ρ and it is the pentagrid's ½, and
+    <a href="./zonohedra.html">Zonohedra</a> shows what the two have in common. Color the
+    rhomb roof by shape to match that page.
 </p>
 <p data-n="7">
     <strong>No stars, boats and diamonds here</strong>, and no names for the faces. A face's
@@ -288,9 +299,25 @@
 </p>
 <p>
     The patch comes from the <strong>reticulum</strong>, the grid's offsets, one for each direction, and
-    a radius counted in rhomb edges. Slide an axis and the tiling changes under you. Its
-    presets include some this page cannot draw, where three grid lines meet. Then the last
-    good patch stays up and the line under the picture says why.
+    a radius counted in rhomb edges. Slide an axis and the tiling changes under you.
+</p>
+<p>
+    <strong>Gems</strong> stand where three or more grid lines meet. The tiling has no
+    answer there: a hexagon can be filled two ways, and lifted, the two are the top and the
+    bottom of one <strong>hexahedron</strong>. So the solid itself stands in the hole. It is
+    named by the gaps between its lines. <strong>Pink</strong> is a saddle and
+    <strong>green</strong> a peak or a pit. Four lines make a <strong>blue</strong> rhombic
+    dodecahedron and five or more a <strong>lavender</strong> stone. In the dual roof the
+    middle of a gem is a single corner, where all of its lines cross.
+</p>
+<p data-n="5">
+    The pentagrid has two hexahedra, <strong>113</strong> and <strong>122</strong>, both
+    golden. The Decagon's five lines hold a rhombic icosahedron.
+</p>
+<p data-n="7">
+    The heptagrid has four hexahedra: <strong>115</strong> and <strong>124</strong>, saddles,
+    and <strong>133</strong> and <strong>223</strong>, peaks and pits. Three lines of the 124
+    kind meet at most once in a plane, so there is never a row of them.
 </p>
 <p>
     <strong>P<sub>n</sub> and a fraction</strong> is <a href="https://doi.org/10.4230/OASIcs.AUTOMATA.2021.9">V. H. Lutfalla's</a> notation: n directions,

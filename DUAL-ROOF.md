@@ -280,6 +280,26 @@ congruent rhombs touching one sphere, of radius 2.1906. At rise ½ the axis that
 
 All of it is on `zonohedra.html` under Demonstration, and checked in `tools/zonohedra.mjs`.
 
+**Settled (Jake, 2026-12-31): 0.5382 is the heptagrid's rise**, and the default everywhere.
+1/(2√ρ) and ½√σ stay as "earlier tries".
+
+**It generalizes to every odd n**, with x = 2cos(π/n) in `x / 2√(1 + x)`. The slab's walls
+are rhomb m = (n−1)/2, since cₘ = −x/2 turns `|cₘ| / √(1 − 2cₘ)` into the same formula. n of
+the gem 1mm close round an edge, because `tan(π/n)·tan(mπ/n) = 1 + 2/x`. The slab's piece
+under rhomb 1 is congruent to that gem. One edge of axis centers rhomb m and the belt, 4n of
+n(n+1) faces. Measured for n = 3 to 15 and 101 in `tools/probes/oddrise.mjs`. At n = 3 the
+solid is the rhombic dodecahedron, 12 of 12 centered; at 5 the triacontahedron, 30 of 30;
+from 7 on it is partial. The rise tends to 1/√3. Even n has no level roof to apply it to.
+
+## Gems at the singular points (2026-12-31)
+
+`src/gems.ts`, checked by `tools/gems.mjs`. Where k lines meet, the 2k-gon is one tile of the
+roof and the zonohedron on its k lifted generators stands in it. In the dual the middle of
+that solid is one corner, with 2k sides. Kinds are named by the gaps between families. P₇
+has 115 and 124 (saddles, pink), 133 and 223 (peaks and pits, green). With rational offsets a
+124 needs whole-number offsets on all three of its families, and there is only one per
+triple; the others come in rows. Four lines are blue, five or more lavender.
+
 ## Heptagrid — base work **done** (Jake, 2026-12-29)
 
 `dualroof.html?n=7`, or Patch → Grid. Seven families in place of five, chosen at loading.

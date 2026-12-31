@@ -39,7 +39,7 @@ for (const [name, gamma] of Object.entries(PATCHES)) {
     d.faces.forEach((f, i) => {
         const p = f.vids.map((v) => d.point(v)), u = sub(p[1], p[0]), v = sub(p[3], p[0]);
         if (Math.abs(len(u) - 1) > 1e-9 || Math.abs(len(v) - 1) > 1e-9) fail(`${name}: rhomb ${i} edge ${len(u)}`);
-        if (Math.abs(deg(Math.acos(Math.abs(dot(u, v)))) - acute(d.shape[i], RISES.low)) > 1e-6) fail(`${name}: rhomb ${i} is not shape ${d.shape[i]}`);
+        if (Math.abs(deg(Math.acos(Math.abs(dot(u, v)))) - acute(d.shape[i], nthsRise(7))) > 1e-6) fail(`${name}: rhomb ${i} is not shape ${d.shape[i]}`);
     });
     // one surface: V − E + F over the faces kept, and each side in at most two faces
     const sides = new Map(), used = new Set();
