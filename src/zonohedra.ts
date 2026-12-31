@@ -99,6 +99,71 @@ export function nameOf(x: number): string {
     return names.find(([, v]) => Math.abs(v - x) < 1e-9)?.[0] ?? "";
 }
 
+// ── the rise with the angles in n-ths ─────────────────────────────
+
+/** An edge's length at a rise, against 1 on the flat. */
+export const edgeAt = (h: number): number => Math.hypot(1, h);
+
+/**
+ * The rise that puts the angles between faces in n-ths of a half-turn: ½ for five.
+ *
+ * `x / 2√(1 + x)` with x the polygon's short diagonal, φ or ρ. Three things happen there at
+ * once. The cap hexahedron, 122 or 133, has dihedrals 3/5 3/5 2/5 or 4/7 4/7 2/7, so n of
+ * them close up round an edge. With an axis of one edge the upright walls are the same
+ * rhomb as the widest of the roof's. And the same axis brings the middle ring's normals to
+ * the center. For five that is every rhomb; for seven it is one of the three.
+ */
+export const nthsRise = (n: 5 | 7): number => { const x = n === 5 ? PHI : RHO; return x / (2 * Math.sqrt(1 + x)); };
+
+/** Which of the roof's rhombs an upright wall is, or 0 when it is none of them. */
+export function wallShape(n: number, h: number, t: number): number {
+    if (Math.abs(t - edgeAt(h)) > 1e-9) return 0;
+    for (let k = (n - 1) / 2; k > 0; k--) if (Math.abs(Math.abs(cosine(n, k) + h * h) / (1 + h * h) - h / edgeAt(h)) < 1e-9) return k;
+    return 0;
+}
+
+/** A hexahedron from a corner and three edges, with which rhomb each pair of edges makes. */
+function cellOf(kind: string, at: V3, G: [V3, V3, V3], shapes: readonly [number, number, number], volume: number): ZonoCell {
+    const sum = (...v: V3[]): V3 => [0, 1, 2].map((r) => v.reduce((s, p) => s + p[r], at[r])) as V3;
+    const faces: ZonoCell["faces"] = [];
+    for (const [p, q, r, shape] of [[0, 1, 2, shapes[0]], [0, 2, 1, shapes[1]], [1, 2, 0, shapes[2]]]) {
+        faces.push({ corners: [sum(), sum(G[p]), sum(G[p], G[q]), sum(G[q])], shape });
+        faces.push({ corners: [sum(G[r]), sum(G[r], G[p]), sum(G[r], G[p], G[q]), sum(G[r], G[q])], shape });
+    }
+    return { kind, at, edges: G, faces, center: sum(...G.map((g) => g.map((v) => v / 2) as V3)), volume };
+}
+
+/**
+ * The space between a roof and the same roof t lower: one hexahedron under every rhomb.
+ * Each rhomb is its four corners in order, with heights already in place.
+ */
+export const slab = (rhombs: ReadonlyArray<{ corners: V3[]; shape: number }>, t: number): ZonoCell[] =>
+    rhombs.map(({ corners: [a, b, , d], shape }) => {
+        const e = (p: V3): V3 => [p[0] - a[0], p[1] - a[1], p[2] - a[2]];
+        const [u, v] = [e(b), e(d)];
+        return cellOf(`axis ${shape}`, a, [u, v, [0, 0, -t]], [shape, 0, 0], t * Math.abs(u[0] * v[1] - u[1] * v[0]));
+    });
+
+/**
+ * n of the cap hexahedron, 122 or 133, set round its sharpest edge, which stands upright.
+ * `angle` is its dihedral there in degrees: they close up when it is 360/n.
+ */
+export function rosette(n: 5 | 7, h: number): { cells: ZonoCell[]; angle: number } {
+    const m = (n - 1) / 2;
+    const v = [0, 1, m + 1].map((j): V3 => [Math.cos((2 * Math.PI * j) / n), Math.sin((2 * Math.PI * j) / n), h]);
+    const L = edgeAt(h), up = v[2].map((x) => x / L) as V3;
+    // each other edge as its height along the shared one and its reach out from it
+    const [p, q] = [v[0], v[1]].map((a) => { const z = dot3(a, up); return { z, out: a.map((x, i) => x - z * up[i]) as V3 }; });
+    const r = Math.sqrt(dot3(p.out, p.out)), angle = Math.acos(dot3(p.out, q.out) / (r * r));
+    const arm = (a: number, z: number): V3 => [r * Math.cos(a), r * Math.sin(a), z];
+    const at: V3 = [0, 0, -L / 2 - p.z];
+    const cells = Array.from({ length: n }, (_, i) => {
+        const a = (2 * Math.PI * i) / n;
+        return cellOf(n === 5 ? "122" : "133", at, [arm(a - angle / 2, p.z), arm(a + angle / 2, q.z), [0, 0, L]], [1, m, m], 0);
+    });
+    return { cells, angle: (angle * 180) / Math.PI };
+}
+
 // ── cutting it up ─────────────────────────────────────────────────
 
 /** One hexahedron of a dissection: the parallelepiped on three of the generators. */

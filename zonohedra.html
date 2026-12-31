@@ -59,12 +59,16 @@
 <div id="controls">
     <label>Grid <select id="grid"><option value="7">heptagrid</option><option value="5">pentagrid</option></select></label>
     <div class="set">
+        <label title="Settings worth seeing. The dials stay live afterward">Demonstration <select id="demo"><option value="">choose…</option></select></label>
+        <label>Show <select id="show"><option value="solid">solid</option><option value="slab">slab</option><option value="rosette">rosette</option></select></label>
+    </div>
+    <div class="set">
         <label title="How far one step of the index climbs, against a flat edge of 1">Rise <span class="mono" id="riseout"></span><input type="range" id="rise" min="0.05" max="1.2" step="0.005"></label>
         <div class="row" id="heights"></div>
     </div>
     <div class="set">
         <label title="One more generator, along the axis. It parts the two halves with a belt of upright faces">Axis <span class="mono" id="axisout"></span><input type="range" id="axis" min="0" max="3" step="0.01"></label>
-        <div class="row">center <span id="centers"></span></div>
+        <div class="row"><span id="centers"></span></div>
     </div>
     <div class="set">
         <label title="Rings of rhombs, counted from the north pole">Rings <span class="mono" id="ringsout"></span><input type="range" id="rings" min="1" max="6" step="1"></label>
@@ -127,6 +131,35 @@
     at the center of the solid, which is then the <strong>triacontahedron</strong>. Try
     <em>center</em> on both grids to see how close seven comes.
 </p>
+<h2>Looking for seven's own rise</h2>
+<p>
+    On the pentagrid everything agrees on ½. On the heptagrid the clues scatter, but three
+    of them land on the same rise, <strong>ρ/2√(1+ρ) ≈ 0.5382</strong>. Put φ for ρ and it
+    is ½. The <em>Demonstration</em> menu shows each beside its pentagrid original.
+</p>
+<ul>
+    <li><strong>The slab.</strong> Set one roof an edge's length below another and fill the
+        space with hexahedra. On the pentagrid the walls are golden rhombs like the roof's
+        own. On the heptagrid, at this rise, the walls are the <strong>orange</strong>
+        rhomb. The slab needs no rhomb the roof does not have, and the piece under an orange
+        rhomb has all six faces alike.</li>
+    <li><strong>The rosette.</strong> Five of the pentagrid's 122 hexahedra close up around
+        an edge. Seven of the heptagrid's <strong>133</strong> do, at this rise and no
+        other. Move the rise and watch them gap or overlap.</li>
+    <li><strong>The solid.</strong> An axis of one edge makes the pentagrid's solid the
+        triacontahedron, with every normal through the center. Here the same axis does it
+        for the orange rhombs and the belt, 28 of the 56 faces. Those 28 are all one rhomb and all touch one sphere.</li>
+</ul>
+<p>
+    <strong>Rise ½ with an axis of 1.3019</strong> is a close relation. That length is
+    exactly ρ − ½, and it too sends the orange and belt normals through the center. But the
+    belt is not an orange rhomb there, since the axis is longer than an edge, 1.1180.
+</p>
+<p>
+    What still does not fit: the blue and yellow normals miss the center, and the 223
+    hexahedron has no angle in sevenths.
+</p>
+<h2>Taking it apart</h2>
 <p>
     <strong>It comes apart into hexahedra</strong>, one for every three of its sticks: 35 on
     the heptagrid and 10 on the pentagrid. Every rise gives the same four volumes, <strong>1,

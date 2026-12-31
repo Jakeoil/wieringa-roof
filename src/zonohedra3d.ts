@@ -10,10 +10,12 @@ import { loadPrefs, savePrefs, resetPrefs } from "./prefs.js";
 import { BUILD_ID } from "./build-id.js";
 import { createRoofView } from "./roofview.js";
 import { wheelable } from "./wheel.js";
+import { pentaPatch } from "./pentapatch.js";
 import type { V3 } from "./solids.js";
 import type { ZonoCell } from "./zonohedra.js";
 import {
     polarZonohedron, axisPoint, diagonalRatio, uniteAt, squareAt, centerBy, nameOf, dissect, sumName,
+    nthsRise, edgeAt, wallShape, slab, rosette, RHO,
 } from "./zonohedra.js";
 
 const el = <T extends HTMLElement>(id: string): T => {
@@ -31,6 +33,7 @@ const HEIGHTS: Record<5 | 7, ReadonlyArray<readonly [string, string, number]>> =
         ["1/(2√ρ)", "Rhombs 1 and 3 are one shape, with diagonals σ to 1", uniteAt(7, 1, 3)],
         ["1/√(2σ)", "Rhomb 2 is a square", squareAt(7, 2)],
         ["½", "The pentagrid's height, for comparison", 0.5],
+        ["ρ/2√(1+ρ)", "The angles between faces of the 133 hexahedron are sevenths of a half-turn", nthsRise(7)],
         ["½√σ", "Rhombs 2 and 3 are one shape, with diagonals σ to ρ, and their normals meet", uniteAt(7, 2, 3)],
         ["√(ρ/2)", "Rhomb 3 is a square", squareAt(7, 3)],
     ],
@@ -45,8 +48,23 @@ const PIECE = ["#d9695c", "#63a878", "#5b86c9", "#a673bd", "#dba63f", "#48a5a5",
 /** how far out a piece goes, as a multiple of where its center was */
 const SPREAD = 1.6;
 
+/** Demonstrations: [label, what it shows]. Each is only a setting of the controls. */
+type Show = "solid" | "slab" | "rosette";
+interface Demo { label: string; n: 5 | 7; h: number; t: number; show: Show }
+const DEMOS: readonly Demo[] = [
+    { label: "Pentagrid slab, all golden", n: 5, h: 0.5, t: edgeAt(0.5), show: "slab" },
+    { label: "Heptagrid slab, walls match", n: 7, h: nthsRise(7), t: edgeAt(nthsRise(7)), show: "slab" },
+    { label: "Triacontahedron", n: 5, h: 0.5, t: edgeAt(0.5), show: "solid" },
+    { label: "Heptagrid solid, axis one edge", n: 7, h: nthsRise(7), t: edgeAt(nthsRise(7)), show: "solid" },
+    { label: "Rise ½, axis ρ − ½", n: 7, h: 0.5, t: RHO - 0.5, show: "solid" },
+    { label: "Five 122 round an edge", n: 5, h: 0.5, t: 0, show: "rosette" },
+    { label: "Seven 133 round an edge", n: 7, h: nthsRise(7), t: 0, show: "rosette" },
+];
+/** how many rhomb edges of roof the slab shows, out from the middle */
+const SLAB_RADIUS = 5;
+
 const PREFS_KEY = "wr-zonohedra";
-const DEFAULTS = { n: 7, h: uniteAt(7, 2, 3), t: 0, rings: 6, normals: true, labels: true, opacity: 1, pieces: "whole", explode: 0, paint: "piece" };
+const DEFAULTS = { n: 7, h: uniteAt(7, 2, 3), t: 0, rings: 6, normals: true, labels: true, opacity: 1, pieces: "whole", explode: 0, paint: "piece", show: "solid" };
 const prefs = loadPrefs(PREFS_KEY, DEFAULTS);
 
 const gridSel = el<HTMLSelectElement>("grid");
@@ -57,6 +75,8 @@ const opacityRange = el<HTMLInputElement>("opacity");
 const piecesSel = el<HTMLSelectElement>("pieces");
 const explodeRange = el<HTMLInputElement>("explode");
 const paintSel = el<HTMLSelectElement>("paint");
+const showSel = el<HTMLSelectElement>("show");
+const demoSel = el<HTMLSelectElement>("demo");
 const normalsChk = el<HTMLInputElement>("normals");
 const labelsChk = el<HTMLInputElement>("labels");
 
@@ -142,6 +162,62 @@ const surface = (pos: number[], col: number[], alpha: number): THREE.Mesh => {
     }));
 };
 
+/** The color of a rhomb. An upright wall takes a roof rhomb's when it is one. */
+const rhombShade = (shape: number): string => SHAPE[shape || wallShape(n, h, t)];
+
+const roofs = new Map<number, Array<{ flat: [number, number][]; index: number[]; shape: number }>>();
+/** The roof of `P_n(1/n)` round its middle, as plan and index, for any rise. */
+function plan(): Array<{ corners: V3[]; shape: number }> {
+    let had = roofs.get(n);
+    if (!had) {
+        const d = pentaPatch({ gamma: Array<number>(n).fill(1 / n), radius: SLAB_RADIUS })!;
+        const [a, b] = d.faces[0].vids.map((v) => d.point(v)), unit = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        had = d.faces.map((f) => ({
+            flat: f.vids.map((v): [number, number] => { const p = d.point(v); return [p[0] / unit, p[1] / unit]; }),
+            index: f.vids.map((v) => d.indexAt(v)), shape: d.shape[f.id],
+        }));
+        roofs.set(n, had);
+    }
+    return had.map((f) => ({ shape: f.shape, corners: f.flat.map(([x, y], i): V3 => [x, y, (f.index[i] - n / 2) * h + t / 2]) }));
+}
+
+/** Loose hexahedra, each moved out by its own center. */
+function drawCells(cells: readonly ZonoCell[], paint: (f: ZonoCell["faces"][number]) => string, sideways = false): void {
+    const out = Number(explodeRange.value) * SPREAD, alpha = Number(opacityRange.value), c = new THREE.Color();
+    const pos: number[] = [], col: number[] = [], edges: number[] = [];
+    for (const cell of cells) for (const f of cell.faces) {
+        c.set(paint(f));
+        const p = f.corners.map((q) => q.map((x, i) => x + (sideways && i === 2 ? 0 : cell.center[i] * out)));
+        for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...p[i]); col.push(c.r, c.g, c.b); }
+        p.forEach((q, i) => edges.push(...q, ...p[(i + 1) % 4]));
+    }
+    if (alpha > 0) rv.add(surface(pos, col, alpha));
+    rv.add(wide(edges, 0x3b3f4a, 1.4));
+}
+
+function drawShow(all: readonly Kind[]): void {
+    const byPiece = paintSel.value !== "rhomb";
+    let said: string;
+    if (showSel.value === "slab") {
+        const cells = slab(plan(), t), wall = wallShape(n, h, t);
+        for (let k = 1; k <= (n - 1) / 2; k++) {
+            const some = cells.filter((c) => c.kind === `axis ${k}`);
+            drawCells(some, (f) => (byPiece ? SHAPE[k] : rhombShade(f.shape)), true);
+        }
+        said = t === 0 ? "The slab has no thickness: give it an axis"
+            : `${cells.length} hexahedra between two roofs ${fmt(t)} apart · an edge is ${fmt(edgeAt(h))}` +
+                (wall ? ` · every wall is ${n === 5 ? "a golden rhomb" : `rhomb ${wall}`}` : " · the walls match no rhomb of the roof");
+    } else {
+        const { cells, angle } = rosette(n, h), left = 360 - n * angle, name = cells[0].kind;
+        const color = all.find((k) => k.kind === name)!.color;
+        drawCells(cells, (f) => (byPiece ? color : rhombShade(f.shape)), true);
+        said = `${n} of the ${name}, ${angle.toFixed(3)}° each at the shared edge · ` +
+            (Math.abs(left) < 1e-6 ? "they close up exactly" : left > 0 ? `${left.toFixed(1)}° left open` : `they overlap by ${(-left).toFixed(1)}°`);
+    }
+    report(all);
+    el<HTMLElement>("status").textContent = said;
+}
+
 function drawPieces(all: readonly Kind[]): void {
     const out = Number(explodeRange.value) * SPREAD, alpha = Number(opacityRange.value);
     const pos: number[] = [], col: number[] = [], edges: number[] = [], c = new THREE.Color();
@@ -151,7 +227,7 @@ function drawPieces(all: readonly Kind[]): void {
         for (const cell of k.cells) {
             count++;
             for (const f of cell.faces) {
-                c.set(paintSel.value === "rhomb" ? SHAPE[f.shape] : k.color);
+                c.set(paintSel.value === "rhomb" ? rhombShade(f.shape) : k.color);
                 const p = f.corners.map((q) => q.map((x, i) => x + cell.center[i] * out));
                 for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...p[i]); col.push(c.r, c.g, c.b); }
                 p.forEach((q, i) => edges.push(...q, ...p[(i + 1) % 4]));
@@ -173,10 +249,13 @@ function draw(): void {
     rv.clear();
     const all = kinds();
     listPieces(all);
-    const whole = piecesSel.value === "whole";
+    const solid = showSel.value === "solid", whole = solid && piecesSel.value === "whole";
+    piecesSel.disabled = !solid;
+    axisRange.disabled = showSel.value === "rosette";
     // these belong to the outside of the solid
     for (const x of [ringsRange, normalsChk, labelsChk]) x.disabled = !whole;
     paintSel.disabled = whole;
+    if (!solid) { drawShow(all); return; }
     if (!whole) { drawPieces(all); return; }
     const rings = Math.min(n - 1, Number(ringsRange.value)), alpha = Number(opacityRange.value), m = (n - 1) / 2;
     const faces = polarZonohedron(n, h, t).filter((f) => (f.ring === 0 ? rings >= m : f.ring <= rings));
@@ -184,7 +263,7 @@ function draw(): void {
     const pos: number[] = [], col: number[] = [], edges: number[] = [];
     const c = new THREE.Color();
     for (const f of faces) {
-        c.set(SHAPE[f.shape]);
+        c.set(rhombShade(f.shape));
         for (const i of [0, 1, 2, 0, 2, 3]) {
             pos.push(...f.corners[i]);
             col.push(c.r, c.g, c.b);
@@ -256,7 +335,7 @@ function report(all: readonly Kind[]): void {
     el<HTMLElement>("facts").innerHTML = rows.join("");
     const known = HEIGHTS[n].find(([, , v]) => Math.abs(v - h) < 1e-9);
     el<HTMLElement>("riseout").textContent = known ? known[0] : fmt(h);
-    el<HTMLElement>("axisout").textContent = t ? fmt(t) : "none";
+    el<HTMLElement>("axisout").textContent = !t ? "none" : Math.abs(t - edgeAt(h)) < 1e-9 ? `${fmt(t)}, one edge` : fmt(t);
     el<HTMLElement>("ringsout").textContent = `${Math.min(n - 1, Number(ringsRange.value))} of ${n - 1}`;
     el<HTMLElement>("cells").innerHTML = all.map((k) => {
         // the three angles where its edges meet, each as the smaller angle of that rhomb
@@ -274,7 +353,8 @@ function report(all: readonly Kind[]): void {
 
 const frame = (): void => {
     const { clientWidth: w, clientHeight: tall } = rv.renderer.domElement;
-    rv.frame((1.4 * Math.max(n === 7 ? 2.45 : 1.8, (n / 2) * h + t / 2)) / Math.min(1, w / Math.max(1, tall)) * spread);
+    const size = showSel.value === "slab" ? SLAB_RADIUS : showSel.value === "rosette" ? 1.9 : Math.max(n === 7 ? 2.45 : 1.8, (n / 2) * h + t / 2);
+    rv.frame((1.4 * size) / Math.min(1, w / Math.max(1, tall)) * spread);
 }
 
 function setRise(v: number): void {
@@ -292,7 +372,7 @@ function setAxis(v: number): void {
 let spread = 1;
 function explode(): void {
     const now = 1 + Number(explodeRange.value) * SPREAD * 0.8;
-    if (now > 1 && piecesSel.value === "whole") piecesSel.value = "all";
+    if (now > 1 && showSel.value === "solid" && piecesSel.value === "whole") piecesSel.value = "all";
     rv.camera.position.multiplyScalar(now / spread);
     spread = now;
     draw();
@@ -310,7 +390,11 @@ function dress(): void {
         return b;
     }));
     const pull = el<HTMLElement>("centers");
-    pull.replaceChildren(...Array.from({ length: (n - 1) / 2 }, (_, i) => {
+    const edge = document.createElement("button");
+    edge.textContent = "one edge";
+    edge.title = "As long as a rhomb's edge, as in the pentagrid's slab";
+    edge.addEventListener("click", () => { setAxis(edgeAt(h)); frame(); });
+    pull.replaceChildren(edge, " center ", ...Array.from({ length: (n - 1) / 2 }, (_, i) => {
         const b = document.createElement("button");
         b.textContent = `ring ${i + 1}`;
         b.title = "Lengthen the axis until this ring's normals meet at the center of the solid";
@@ -351,6 +435,34 @@ piecesSel.addEventListener("input", () => {
     // the whole solid has nothing to pull apart
     if (piecesSel.value === "whole" && Number(explodeRange.value)) { explodeRange.value = "0"; explode(); } else draw();
 });
+showSel.value = prefs.show;
+if (!showSel.value) showSel.value = DEFAULTS.show;
+showSel.addEventListener("input", () => {
+    // a slab needs a thickness, and one edge is the pentagrid's
+    if (showSel.value === "slab" && t === 0) setAxis(edgeAt(h)); else draw();
+    frame();
+});
+demoSel.append(...DEMOS.map((d, i) => new Option(d.label, String(i))));
+demoSel.addEventListener("input", () => {
+    const d = DEMOS[Number(demoSel.value)];
+    if (demoSel.value === "" || !d) return;
+    n = d.n;
+    gridSel.value = String(n);
+    dress();
+    ringsRange.value = String(n - 1);
+    showSel.value = d.show;
+    // a slab is about its walls, and only this shows which rhomb they are
+    paintSel.value = d.show === "slab" ? "rhomb" : "piece";
+    piecesSel.value = "whole";
+    explodeRange.value = "0";
+    spread = 1;
+    t = d.t;
+    axisRange.value = String(t);
+    setRise(d.h);
+    frame();
+    // ready to be chosen again after the dials have moved
+    demoSel.selectedIndex = 0;
+});
 for (const c of [paintSel, ringsRange, opacityRange, normalsChk, labelsChk]) c.addEventListener("input", draw);
 wheelable(el<HTMLElement>("controls"));
 
@@ -367,7 +479,7 @@ function persist(): void {
     savePrefs(PREFS_KEY, {
         n, h, t, rings: Number(ringsRange.value), opacity: Number(opacityRange.value),
         normals: normalsChk.checked, labels: labelsChk.checked,
-        pieces: piecesSel.value, explode: Number(explodeRange.value), paint: paintSel.value,
+        pieces: piecesSel.value, explode: Number(explodeRange.value), paint: paintSel.value, show: showSel.value,
     });
 }
 window.addEventListener("beforeunload", persist);

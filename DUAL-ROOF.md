@@ -250,6 +250,36 @@ Level needs `Σ hⱼvⱼ = 0`, and no four equal climbs manage it, whatever thei
 lean is 15.1°. All three- and four-sided dual faces are flat either way, no five-, seven- or
 eight-sided one is. A level P₄ has no terraces: its centers stand at ever more heights.
 
+## Looking for the heptagrid's own rise (Jake, 2026-12-31)
+
+`tools/probes/nativerise.mjs`, `tools/probes/singular7.mjs`. Every rule below gives ½ for
+five. For seven they part company, and no rise found satisfies them all.
+
+| rule | general | seven |
+|---|---|---|
+| two rhombs alike, 1 and 3 | | 1/(2√ρ) = 0.3725 |
+| an edge is square to the sum of the others | 1/√(n − 1) | 1/√6 = 0.4082 |
+| **dihedrals in n-ths** | **x / 2√(1 + x)**, x = φ or ρ | **0.5382** |
+| edges and an equal axis spread evenly | √((n − 2) / 2(n + 1)) | √5/4 = 0.5590 |
+| two rhombs alike, 2 and 3 | | ½√σ = 0.7495 |
+
+At 0.5382 the 133 hexahedron has dihedrals 4/7, 4/7, 2/7 of a half-turn, as the pentagrid's
+122 has 3/5, 3/5, 2/5, and seven of them close up around an edge. Family 2 stays out: seen
+along an edge, families 1 and 3 fall on a regular 14-gon and family 2 does not.
+
+**The slab points at the same rise** (Jake's clue). Drop the roof by one edge and the walls
+are rhombs with cosine h/L. They match rhomb k when `h = |cₖ| / √(1 − 2cₖ)`: ½ for both of
+the pentagrid's rhombs, and for seven 0.5382 for rhomb 3, 0.1851 for rhomb 2, never for
+rhomb 1. So at 0.5382 the slab needs no new rhomb, and the cell under a rhomb 3 has all six
+faces alike.
+
+**And so does the solid.** At 0.5382 an axis of one edge puts ring 3's normals through the
+center, as it does for both rings of the triacontahedron. Ring 3 and the belt are then 28
+congruent rhombs touching one sphere, of radius 2.1906. At rise ½ the axis that centers ring
+3 is exactly ρ − ½ = 1.3019, Jake's favorite, but the belt is not rhomb 3 there.
+
+All of it is on `zonohedra.html` under Demonstration, and checked in `tools/zonohedra.mjs`.
+
 ## Heptagrid — base work **done** (Jake, 2026-12-29)
 
 `dualroof.html?n=7`, or Patch → Grid. Seven families in place of five, chosen at loading.

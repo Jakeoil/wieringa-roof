@@ -97,5 +97,41 @@ for (const [n, h, t] of [[5, 0.5, 0], [5, 0.5, Math.sqrt(5) / 2], [7, low, 0], [
     for (const c of C) kinds.set(c.kind, [(kinds.get(c.kind)?.[0] ?? 0) + 1, c.volume]);
     console.log(`${name}: ${C.length} cells — ${[...kinds].sort((a, b) => a[1][1] - b[1][1]).map(([k, [m, v]]) => `${m} of ${k} at ${sumName(n, v) || nameOf(v) || v.toFixed(4)}`).join(", ")}`);
 }
+// ── the rise in n-ths: three facts at once ─────────────────────────
+{
+    const Z = await import("../dist/zonohedra.js"), { pentaPatch } = await import("../dist/pentapatch.js");
+    const say = (m) => fail(m), len3 = (a) => Math.hypot(...a), d3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    if (Math.abs(Z.nthsRise(5) - 0.5) > 1e-12) say("the n-ths rise is not 1/2 for five");
+    if (Math.abs(Z.centerBy(7, 0.5, 3) - (Z.RHO - 0.5)) > 1e-12) say("at rise 1/2 ring 3 is not centered by ρ − 1/2");
+    for (const n of [5, 7]) {
+        const h = Z.nthsRise(n), t = Z.edgeAt(h), m = (n - 1) / 2;
+        if (Math.abs(Z.centerBy(n, h, m) - t) > 1e-12) say(`${n}: one edge does not center the middle ring`);
+        if (Z.wallShape(n, h, t) !== m) say(`${n}: the walls are not rhomb ${m}`);
+        for (const other of [h - 0.01, h + 0.01]) if (Z.wallShape(n, other, Z.edgeAt(other))) say(`${n}: walls match off the rise`);
+        // through the center, and how far out: every face's normal and plane, from its corners
+        const out = [];
+        for (const f of Z.polarZonohedron(n, h, t)) {
+            const [a, b, , d] = f.corners, u = b.map((x, i) => x - a[i]), v = d.map((x, i) => x - a[i]);
+            const N = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], mid = [0, 1, 2].map((i) => f.corners.reduce((s, p) => s + p[i], 0) / 4);
+            const off = len3([mid[1] * N[2] - mid[2] * N[1], mid[2] * N[0] - mid[0] * N[2], mid[0] * N[1] - mid[1] * N[0]]) / len3(N);
+            const angle = Math.abs(d3(u, v)) / len3(u) / len3(v);
+            if (off < 1e-9) out.push(`${(Math.abs(d3(mid, N)) / len3(N)).toFixed(6)} ${angle.toFixed(6)}`);
+        }
+        const kinds = new Map(); for (const o of out) kinds.set(o, (kinds.get(o) ?? 0) + 1);
+        if (out.length !== (n === 5 ? 30 : 28)) say(`${n}: ${out.length} normals through the center`);
+        if (new Set(out.map((o) => o.split(" ")[1])).size !== 1) say(`${n}: the centered faces are not one rhomb`);
+        console.log(`n = ${n} at the n-ths rise with an axis of one edge: centered faces by distance and cosine: ${[...kinds].map(([k, c]) => `${c} at ${k}`).join(", ")}`);
+        const R = Z.rosette(n, h); if (Math.abs(R.angle - 360 / n) > 1e-9) say(`${n}: the rosette does not close`);
+        R.cells.forEach((c, i) => { const next = R.cells[(i + 1) % n]; if (len3(c.edges[1].map((x, k) => x - next.edges[0][k])) > 1e-9) say(`${n}: rosette cells ${i} do not meet`); if (c.edges.some((e) => Math.abs(len3(e) - t) > 1e-9)) say(`${n}: a rosette edge is the wrong length`); });
+        const d = pentaPatch({ gamma: Array(n).fill(1 / n), radius: 5 }), [p, q] = d.faces[0].vids.map((v) => d.point(v)), unit = Math.hypot(p[0] - q[0], p[1] - q[1]);
+        const S = Z.slab(d.faces.map((f) => ({ shape: d.shape[f.id], corners: f.vids.map((v) => { const w = d.point(v); return [w[0] / unit, w[1] / unit, d.indexAt(v) * h]; }) })), t);
+        const cos = (a, b) => Math.abs(d3(a, b)) / len3(a) / len3(b), roof = new Set(S.map((c) => cos(c.edges[0], c.edges[1]).toFixed(6)));
+        for (const c of S) for (const e of [0, 1]) if (!roof.has(cos(c.edges[e], c.edges[2]).toFixed(6))) say(`${n}: a slab wall is no rhomb of the roof`);
+        const same = S.filter((c) => new Set([cos(c.edges[0], c.edges[1]), cos(c.edges[0], c.edges[2]), cos(c.edges[1], c.edges[2])].map((x) => x.toFixed(6))).size === 1);
+        if (new Set(same.map((c) => c.kind)).size !== (n === 5 ? 2 : 1)) say(`${n}: the wrong slab pieces have all faces alike`);
+        console.log(`  slab: ${S.length} cells, ${same.length} with six faces alike (${[...new Set(same.map((c) => c.kind))].join(", ")})`);
+    }
+}
+
 console.log(bad ? `\n${bad} problem${bad > 1 ? "s" : ""}` : "\nall checks passed");
 process.exit(bad ? 1 : 0);
