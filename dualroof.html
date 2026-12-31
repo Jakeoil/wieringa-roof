@@ -41,7 +41,15 @@
     #controls label > :last-child:not(:first-child):not(input[type=checkbox]) { margin-left: auto; }
     #controls label:has(> input[type=checkbox]) { gap: 6px; }
     #controls input[type=range] { width: 120px; }
-    #controls label[hidden] { display: none; }
+    #controls [hidden], [data-n][hidden] { display: none; }
+    #grids { display: flex; margin: 10px 12px 0; border: 1px solid #bbb; border-radius: 6px; overflow: hidden; }
+    #grids a { flex: 1; text-align: center; padding: 5px 0; color: var(--ink-soft); text-decoration: none; }
+    #grids a + a { border-left: 1px solid #bbb; }
+    #grids a[aria-current] { background: var(--ink); color: #fff; }
+    sub { line-height: 0; }
+    .pn { white-space: nowrap; }
+    .frac { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; font-size: 0.72em; line-height: 1.05; margin-left: 2px; }
+    .frac > span + span { border-top: 1px solid currentColor; }
     #controls .ends input[type=range] { width: 100%; min-width: 0; flex: 1; margin: 0; }
     #controls .ends > :last-child { margin-left: 0; }
     #controls select, #controls input[type=number] { font: inherit; padding: 3px 6px; border: 1px solid #ccc; border-radius: 4px; background: #fff; color: var(--ink); }
@@ -72,6 +80,7 @@
     <a href="./hexroof.html" draggable="false">Hexahedra</a>
     <a href="./exceptional.html" draggable="false">Exceptional</a>
     <a href="./dualroof.html" draggable="false" aria-current="page">Dual roof</a>
+    <a href="./dualroof.html?n=7" draggable="false">Heptagrid</a>
     <a href="./zonohedra.html" draggable="false">Zonohedra</a>
     <a href="./unfold.html" draggable="false">Workbench</a>
     <a href="./tools.html" draggable="false">Tools</a>
@@ -83,15 +92,17 @@
     <div id="view"></div>
 
     <div id="controls">
+        <div id="grids">
+            <a href="./dualroof.html?n=4" data-grid="4" draggable="false" title="Tetragrid: lines in four directions">P<sub>4</sub></a>
+            <a href="./dualroof.html" data-grid="5" draggable="false" title="Pentagrid: lines in five directions">P<sub>5</sub></a>
+            <a href="./dualroof.html?n=7" data-grid="7" draggable="false" title="Heptagrid: lines in seven directions">P<sub>7</sub></a>
+        </div>
         <details class="drop" id="s-patch">
             <summary>Patch <span id="patchname"></span></summary>
             <div>
                 <div class="row" id="patches"></div>
                 <div class="row" id="anti"><span class="cap">Anti-Penrose</span></div>
-                <label title="Lines in five directions, or in seven">Grid <select id="families">
-                    <option value="5">pentagrid</option><option value="7">heptagrid</option></select></label>
-                <label title="A heptagrid has three rhombs, and one height can make two of them the same shape">Rise <select id="rise">
-                    <option value="low">low, 1 and 3 alike</option><option value="high">high, 2 and 3 alike</option></select></label>
+                <label title="How far each step of the index climbs">Rise <select id="rise"></select></label>
                 <label>Radius <input type="number" id="radius" min="1" max="40" step="1"></label>
                 <div class="row" id="reticulum-buttons"></div>
             </div>
@@ -109,7 +120,9 @@
                 <details class="sub" id="s-roof-faces">
                     <summary>Faces <span id="n-roof-faces"></span></summary>
                     <label>Opacity <input type="range" id="roof" min="0" max="1" step="0.05"></label>
-                    <label title="From gray to a mix of the two gridline colors that cross in each rhomb">Color <input type="range" id="roofcolor" min="0" max="1" step="0.05"></label>
+                    <label title="From gray to full color">Color <input type="range" id="roofcolor" min="0" max="1" step="0.05"></label>
+                    <label title="The two gridlines that cross in each rhomb, or which of the grid's rhombs it is">Color by <select id="roofpaint">
+                        <option value="gridlines">gridlines</option><option value="shape">shape</option></select></label>
                     <label><input type="checkbox" id="roofiso"> isoglosses</label>
                 </details>
                 <details class="sub" id="s-roof-edges">
@@ -168,7 +181,7 @@
 
 <div class="wrap" id="about">
 
-<h1>Dual Roof</h1>
+<h1><span data-n="4">Tetragrid Roof</span><span data-n="5">Dual Roof</span><span data-n="7">Heptagrid Roof</span></h1>
 <p class="lede">
     Take the roof and join the centers of neighboring rhombs. Every corner of the roof
     becomes a face, every rhomb becomes a corner, and a new roof stands inside the old one.
@@ -176,18 +189,54 @@
 </p>
 
 <h2>What you are looking at <span class="mono" id="buildtag" style="font-weight:400;font-size:13px;color:#888"></span></h2>
-<p>
+<p data-n="4">
+    Lines in four directions make a <strong>square</strong> and a <strong>45° rhomb</strong>.
+    These are the Ammann–Beenker tilings, and <span class="pn">P<sub>4</sub><span class="frac"><span>1</span><span>2</span></span></span> is the one with eightfold symmetry.
+</p>
+<p data-n="4">
+    <strong>Four does not stand up the way five and seven do.</strong> Five or seven
+    directions add to zero, so a roof whose every step climbs the same comes out level. Four
+    do not. Under <strong>Rise</strong> you can have it either way: <strong>level</strong>,
+    with two families climbing more than the other two, so that edges come in two lengths
+    and most tiles stop being rhombs, or <strong>leaning</strong>, with true rhombs on a
+    33° slope.
+</p>
+<p data-n="4">
+    <strong>Level, it has no terraces.</strong> The rhomb centers stand at ever more heights
+    as the patch grows. Still, about three quarters of the dual's faces are flat, every one
+    with three or four sides among them. Color says how many sides a face has, and green says
+    it is bent.
+</p>
+<p data-n="7">
+    Lines in seven directions make <strong>three rhombs</strong> in place of two. No height
+    makes all three alike, but two heights each make a pair alike, and both come from the
+    heptagon's diagonals ρ and σ. <a href="./zonohedra.html">Zonohedra</a> has the solids
+    these rhombs belong to. Color the rhomb roof by shape to match it.
+</p>
+<p data-n="7">
+    <strong>No stars, boats and diamonds here</strong>, and no names for the faces. A face's
+    color says how many sides it has, and green says it is bent. About a quarter are, fewer
+    than on the pentagrid. <strong>Creased</strong>, the bent ones fold along the dark broken
+    lines: dash dot dot is a <strong>mountain</strong>, dashed is a <strong>valley</strong>,
+    seen from above. Slide to film and each becomes a <strong>soap film</strong>.
+</p>
+<p data-n="7">
+    <strong>Four terraces, or five.</strong> There are four when the offsets add to a whole
+    number, as in <span class="pn">P<sub>7</sub><span class="frac"><span>1</span><span>7</span></span></span>, which has sevenfold symmetry. Half-way sums such as <span class="pn">P<sub>7</sub><span class="frac"><span>1</span><span>2</span></span></span>, which
+    is fourteenfold, have five, but the outer ones are rare and a small patch shows three.
+</p>
+<p data-n="5">
     The roof is made of a rhombic triacontahedron's faces. The dual of that solid is the
     <strong>icosidodecahedron</strong>, twelve pentagons and twenty triangles, and its
     regular pentagon and equilateral triangle both appear here at the solid's own size.
 </p>
-<p>
+<p data-n="5">
     At the highest and lowest points of the roof the new face always lies level: a
     <strong>pentagon</strong> on a star, a <strong>rhombus</strong> on a boat, a
     <strong>golden triangle</strong> on a diamond. They wear the colors those groups wear
     on the other pages.
 </p>
-<p>
+<p data-n="5">
     About a third of the faces do not lie flat. They are the green ones, with five, six or
     seven sides. <strong>Creased</strong>, each folds along the dark broken lines into two or three
     flat panels, all of them trapezoids and triangles. The lines are origami's: dash dot dot
@@ -196,21 +245,20 @@
     of least area that spans its outline.
 </p>
 <p>
-    The <strong>isoglosses</strong> are level lines, four steps from one terrace to the
-    next. They run straight across a flat slope and curve across a soap film.
+    The <strong>isoglosses</strong> are level lines, four to each step of the index. They run straight across a flat slope and curve across a soap film.
 </p>
 <p>
-    The <strong>sticks</strong> are the pentagrid itself. Two rhombs that share an edge are
+    The <strong>sticks</strong> are the grid itself. Two rhombs that share an edge are
     neighboring crossings on one gridline, so the edge joining their centers is the piece of
     that line between them, and it wears the color that line has on the reticulum. Every
     <strong>ball</strong> is a crossing. Follow one color across the roof and you are
     following one straight line of the grid, bent into space.
 </p>
-<p>
+<p data-n="5">
     Every rhomb center is at one of just two heights, so the whole dual roof is
     <strong>two terraces and the slopes between them</strong>.
 </p>
-<p>
+<p data-n="5">
     <strong>Anti-Penrose</strong> is what the same grid makes when its five offsets add to a
     half instead of a whole number. The tiles are the same two rhombs, but there are no
     stars, boats and diamonds to group them into. The dual roof gains a third terrace, and
@@ -225,17 +273,27 @@
     roofs by two routes: through the rhombs it zigzags from edge to edge, and along the dual
     it takes the straight way between the same crossings.
 </p>
-<p>
+<p data-n="5">
     The original roof has its own balls, at the rhombs' corners, above and below the dual's
     faces. They are colored like pool balls by <strong>index</strong>, one to four, or five
     off Penrose, and can carry the number itself or the <strong>letter</strong> of the vertex
     star. A corner at the rim has no whole star, so it has no letter.
 </p>
+<p data-n="4 7">
+    The original roof has its own balls, at the rhombs' corners, colored like pool balls by
+    <strong>index</strong>. On four directions the index has no lowest value, so the colors
+    go round again.
+</p>
 <p>
-    The patch comes from the <strong>reticulum</strong>, the pentagrid's five offsets, and
+    The patch comes from the <strong>reticulum</strong>, the grid's offsets, one for each direction, and
     a radius counted in rhomb edges. Slide an axis and the tiling changes under you. Its
     presets include some this page cannot draw, where three grid lines meet. Then the last
     good patch stays up and the line under the picture says why.
+</p>
+<p>
+    <strong>P<sub>n</sub> and a fraction</strong> is <a href="https://doi.org/10.4230/OASIcs.AUTOMATA.2021.9">V. H. Lutfalla's</a> notation: n directions,
+    with every offset equal to the fraction. The Sun is <span class="pn">P<sub>5</sub><span class="frac"><span>1</span><span>5</span></span></span>, the Star <span class="pn">P<sub>5</sub><span class="frac"><span>2</span><span>5</span></span></span> and the
+    Flower <span class="pn">P<sub>5</sub><span class="frac"><span>1</span><span>2</span></span></span>.
 </p>
 
 </div>

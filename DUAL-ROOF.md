@@ -228,6 +228,28 @@ carried along by its corners, since every half-grown face is a different shape.
 
 Next here: the **slab**, the roof's growth and then thickness along the vertical axis.
 
+## One page, three grids (Jake, 2026-12-30)
+
+`dualroof.html` is P₅, `?n=7` is P₇ and `?n=4` is P₄, chosen by a switch at the top of the
+panel. Names follow Lutfalla: `P_n(a/b)` is n families with every offset a/b. The Sun is
+P₅(1/5), the Star P₅(2/5), the Flower P₅(1/2). Each grid has its own text and its own saved
+settings, and P₇ has a menu entry of its own.
+
+**P₄ does not lift like the odd ones.** Its directions are spread over half a turn and do not
+add to zero, so equal climbs lean. Measured on P₄(1/2) in `tools/probes/fourroof.mjs`,
+checked in `tools/tetraroof.mjs`:
+
+| | leaning, every step ½ | level |
+|---|---|---|
+| slope | 33.2° | 0 |
+| tiles | true rhombs, edges all alike | edges of two lengths |
+| climbs | ½ | ±0.462, ±0.191 |
+| flat dual faces | 77% | 77% |
+
+Level needs `Σ hⱼvⱼ = 0`, and no four equal climbs manage it, whatever their signs: the least
+lean is 15.1°. All three- and four-sided dual faces are flat either way, no five-, seven- or
+eight-sided one is. A level P₄ has no terraces: its centers stand at ever more heights.
+
 ## Heptagrid — base work **done** (Jake, 2026-12-29)
 
 `dualroof.html?n=7`, or Patch → Grid. Seven families in place of five, chosen at loading.

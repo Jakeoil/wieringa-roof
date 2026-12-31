@@ -55,7 +55,8 @@ export interface PentaRoof extends RoofData {
      * place where the grid lies over the tiling, in the frame `point` uses.
      *
      * The scale is pentagrid's registration gain, n/2. The shift is `Σ γⱼvⱼ`, since a
-     * vertex is `Σ Kⱼvⱼ` and `Kⱼ` is `x·vⱼ + γⱼ` rounded up. pentagrid leaves it out, and
+     * vertex is `Σ Kⱼvⱼ` and `Kⱼ` is `x·vⱼ + γⱼ` rounded up. (The rounding adds a half on
+     * average, which only shows when the directions do not add to zero.) pentagrid leaves it out, and
      * its tiling slides that far as it grows.
      */
     from: [number, number][];
@@ -99,7 +100,22 @@ export interface PentaPatchOptions {
      * a pentagrid golden, and is the default there. See `RISES` for seven.
      */
     rise?: number;
+    /**
+     * A climb of its own for each generator, in place of one `rise` for all. A level roof
+     * on four families needs it: see `LEVEL4`.
+     */
+    climbs?: readonly number[];
 }
+
+/**
+ * Climbs that keep a four-family roof level.
+ *
+ * A roof is level when `Σ hⱼvⱼ = 0`. With an odd number of families the directions add to
+ * zero and equal climbs will do. The four directions do not, being spread over half a turn,
+ * so equal climbs lean. These are one coordinate of the tiling's own star map, turned by π/8 so
+ * that two families climb ±0.462 and two ±0.191.
+ */
+export const LEVEL4: readonly number[] = [0, 1, 2, 3].map((j) => Math.cos((3 * Math.PI * j) / 4 + Math.PI / 8) / 2);
 
 /**
  * The heights at which a heptagrid's rhombs come closest to being one shape.
@@ -146,7 +162,7 @@ const vkey = (x: number, y: number) => `${Math.round(x * KEY)},${Math.round(y * 
  * decagon-finding, skewb-finding, readings and drawing all go through `d.faces` and
  * `d.point`, and none of them has to know where the rhombi came from.
  *
- * Any Σγ will do, and any odd number of offsets: five for the pentagrid, seven for the
+ * Any Σγ will do, and any number of offsets: four, where the index has no bounds; five for the pentagrid, seven for the
  * heptagrid, where the index runs to 6 or 7 and nothing is star, boat or diamond. Null for
  * an empty patch.
  */
@@ -154,9 +170,10 @@ export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
     const gamma = o.gamma ?? GAMMA_SINGULAR;
     const N = gamma.length;
     const sum = penroseSum(gamma), penrose = N === 5 ? sum : null;
-    const rise = o.rise ?? (N === 5 ? RISE : RISES.low);
+    const rise = o.rise ?? (N === 7 ? RISES.low : RISE);
     // edges come out 1 long once lifted
-    const unit = N === 5 && rise === RISE ? TO_UNIT_EDGE : 1 / Math.hypot(1, rise);
+    const climbs = o.climbs;
+    const unit = climbs ? 1 / Math.sqrt(climbs.reduce((s, h) => s + (1 + h * h) / N, 0)) : N === 5 && rise === RISE ? TO_UNIT_EDGE : 1 / Math.hypot(1, rise);
     /** the sides of pentagrid's patch, a 2n-gon, as n normals */
     const TRIM = gamma.map((_, k) => [Math.cos((k * Math.PI) / N), Math.sin((k * Math.PI) / N)]);
     /** ΣK runs strictly between Σγ and Σγ + n, so this puts the lowest index at 1 */
@@ -195,7 +212,8 @@ export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
     // every index by it, so sun (Σγ = 1) runs 2…5 and star (Σγ = 2) runs 3…6 as built.
     // This read them raw once, and dropped half of one and all of the other.
     const height = (K: number[]) => vertexIndex(K) - shift;
-    const legal = win_ok.filter((t) => t.kTuples.every((K) => height(K) >= 1 && height(K) <= top));
+    // an even number of directions do not add to zero, and nothing bounds the index
+    const legal = N % 2 === 0 ? win_ok : win_ok.filter((t) => t.kTuples.every((K) => height(K) >= 1 && height(K) <= top));
 
     // ── concurrences ──────────────────────────────────────────────
     // Two crossings at one point mean three lines through it. Found by sorting on x
@@ -268,7 +286,8 @@ export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
             const h = height(K);
             idx[id] = h;
             n[id] = [...K];
-            P[id] = [x * unit, y * unit, h * rise * unit * (flip ? -1 : 1)];
+            const z = climbs ? K.reduce((s, k, j) => s + k * climbs[j], 0) : h * rise;
+            P[id] = [x * unit, y * unit, z * unit * (flip ? -1 : 1)];
         }
         return id;
     };
@@ -324,7 +343,7 @@ export function pentaPatch(o: PentaPatchOptions = {}): PentaRoof | null {
     }
     const offset: V3 = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
 
-    const slide = [0, 1].map((k) => dirs.reduce((s, v, j) => s + gamma[j] * v[k], 0));
+    const slide = [0, 1].map((k) => dirs.reduce((s, v, j) => s + (gamma[j] + (N % 2 ? 0 : 0.5)) * v[k], 0));
     const from = kept.map((t): [number, number] => [
         ((N / 2) * t.x0 + slide[0]) * unit - offset[0],
         ((N / 2) * t.y0 + slide[1]) * unit - offset[1],

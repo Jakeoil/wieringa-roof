@@ -161,6 +161,8 @@ export function dualRoof(d: RoofData, families = 5): DualRoof {
     // the terrace each center lies on: its rhomb's middle index
     const terrace = d.faces.map((f) => Math.round(f.vids.reduce((a, v) => a + d.indexAt(v), 0) / 4));
     let lower = Infinity, upper = -Infinity;
+    // Four families on level climbs have no terraces, so there a corner is known by its height
+    const uneven = families % 2 === 0;
     for (const t of terrace) {
         if (t < lower) lower = t;
         if (t > upper) upper = t;
@@ -208,7 +210,10 @@ export function dualRoof(d: RoofData, families = 5): DualRoof {
         const corners = ring.map((w) => w.face);
         const n = corners.length;
         const low = Math.min(...corners.map((c) => terrace[c]));
-        const { key, order } = canonical(ring.map((w) => `${w.units}${"abcdefg"[terrace[w.face] - low] ?? "?"}`));
+        const floor = Math.min(...corners.map((c) => centers[c][2]));
+        const { key, order } = canonical(ring.map((w) => `${w.units}${uneven
+            ? `@${Math.abs(centers[w.face][2] - floor).toFixed(4)}`
+            : "abcdefg"[terrace[w.face] - low] ?? "?"}`));
         const code = canonical(ring.map((w) => String(w.units))).key.replaceAll(" ", "");
         // A Penrose extreme stands outside both terraces, a middle vertex between them.
         // Having every neighbor on one side is not enough: the `pentagon` at index 2 or

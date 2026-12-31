@@ -15,7 +15,7 @@ import { FIVE_COLORS, tileFill } from "./geometry.js";
 import { paletteOptions } from "./schemes.js";
 import { createRoofView } from "./roofview.js";
 import { metalSky } from "./goldenview.js";
-import { pentaPatch, penroseSum, RISES } from "./pentapatch.js";
+import { pentaPatch, penroseSum, RISES, LEVEL4 } from "./pentapatch.js";
 import type { PentaRoof } from "./pentapatch.js";
 import { dualRoof } from "./dualroof.js";
 import type { DualFace, DualKind, DualRoof } from "./dualroof.js";
@@ -36,30 +36,35 @@ const el = <T extends HTMLElement>(id: string): T => {
 };
 
 /**
- * How many families of gridlines: the pentagrid's five, or seven with `?n=7`.
+ * How many families of gridlines: five, or `?n=7` or `?n=4` for the others.
  *
  * The choice is made at loading, since the reticulum, its dials and the saved settings all
- * belong to one or the other.
+ * belong to one of them.
  */
-const N: 5 | 7 = new URLSearchParams(location.search).get("n") === "7" ? 7 : 5;
-const COLORS: readonly string[] = N === 5 ? FIVE_COLORS : [...FIVE_COLORS, "#2aa7a5", "#d977ae"];
+const asked = new URLSearchParams(location.search).get("n");
+const N: 4 | 5 | 7 = asked === "7" ? 7 : asked === "4" ? 4 : 5;
+const COLORS: readonly string[] = [...FIVE_COLORS, "#2aa7a5", "#d977ae"].slice(0, N);
 
 type Patches = ReadonlyArray<readonly [string, string, readonly number[]]>;
-const sevenths = (list: ReadonlyArray<readonly [string, number]>): Patches =>
-    list.map(([t, v]) => [t, t, Array<number>(7).fill(v)]);
+
+/** `P_n(a/b)`, Lutfalla's name for the tiling whose n offsets are all a/b. */
+const lutfalla = (a: number, b: number): string =>
+    `<span class="pn">P<sub>${N}</sub><span class="frac"><span>${a}</span><span>${b}</span></span></span>`;
+const uniform = (...list: Array<readonly [number, number]>): Patches =>
+    list.map(([a, b]) => [`P${"₀₁₂₃₄₅₆₇"[N]}(${a}/${b})`, `${a}/${b}`, Array<number>(N).fill(a / b)]);
 
 /**
  * The regular patches worth a button. The reticulum's own catalog has the first three,
  * and the singular ones as well. `deca` is the cartwheel: a hair off γ = 0, so
  * the cartwheel is there and every point of the grid still has only two lines through it.
  */
-const PATCHES: Patches = N === 7 ? sevenths([["1/7", 1 / 7], ["2/7", 2 / 7], ["3/7", 3 / 7]]) : [
+const PATCHES: Patches = N === 7 ? uniform([1, 7], [2, 7], [3, 7]) : N === 4 ? uniform([1, 2], [1, 3], [1, 4]) : [
     ["sun", "Sun", [0.2, 0.2, 0.2, 0.2, 0.2]],
     ["star", "Star", [0.4, 0.4, 0.4, 0.4, 0.4]],
     ["deca", "Cartwheel", [0, 0.001, -0.001, -0.001, 0.001]],
 ];
 /** Jake's anti-Penrose, Σγ half way between whole numbers: 100, 300 and 500 on the dials. */
-const ANTI: Patches = N === 7 ? sevenths([["1/14", 1 / 14], ["3/14", 3 / 14], ["5/14", 5 / 14], ["1/2", 1 / 2]]) : [
+const ANTI: Patches = N === 7 ? uniform([1, 14], [3, 14], [5, 14], [1, 2]) : N === 4 ? [] : [
     ["sun*", "Sun*", [0.1, 0.1, 0.1, 0.1, 0.1]],
     ["star*", "Star*", [0.3, 0.3, 0.3, 0.3, 0.3]],
     ["flower", "Flower", [0.5, 0.5, 0.5, 0.5, 0.5]],
@@ -68,13 +73,34 @@ const ANTI: Patches = N === 7 ? sevenths([["1/14", 1 / 14], ["3/14", 3 / 14], ["
 const MIN_RADIUS = 1;
 const MAX_RADIUS = 40;
 
-const PREFS_KEY = N === 5 ? "wr-dualroof" : "wr-heptaroof";
+/** The notation for a patch, by its button's label, where all its offsets are one fraction. */
+const NOTATION: Readonly<Record<string, string>> = Object.fromEntries([...PATCHES, ...ANTI].flatMap(([, label, g]) => {
+    if (!g.every((v) => v === g[0])) return [];
+    const b = [2, 3, 4, 5, 7, 10, 14].find((d) => Math.abs(g[0] * d - Math.round(g[0] * d)) < 1e-9);
+    return b ? [[label, lutfalla(Math.round(g[0] * b), b)]] : [];
+}));
+/** What to call a patch: Jake's name where it has one, and the notation. */
+const called = (label: string): string => {
+    const p = NOTATION[label];
+    return !p ? label : /^\d/.test(label) ? p : `${label} ${p}`;
+};
+
+/** The heights offered for each grid, first the default: [saved name, label]. */
+const RISE_MENU: Readonly<Record<number, ReadonlyArray<readonly [string, string]>>> = {
+    4: [["level", "level, two edge lengths"], ["lean", "½, true rhombs, leaning"]],
+    5: [["golden", "½"]],
+    7: [["low", "1/(2√ρ), rhombs 1 and 3 alike"], ["high", "½√σ, rhombs 2 and 3 alike"]],
+};
+
+const PREFS_KEY = N === 5 ? "wr-dualroof" : N === 7 ? "wr-heptaroof" : "wr-tetraroof";
 const DEFAULTS = {
     gamma: [...PATCHES[0][2]] as number[],
     name: PATCHES[0][1],
     radius: 6,
     /** a heptagrid's only: which two of its three rhombs are made one shape */
-    rise: "low",
+    rise: RISE_MENU[N][0][0],
+    /** what the rhomb roof's color says: the two gridlines, or which rhomb it is */
+    roofPaint: "gridlines",
     /** how far both roofs have come from the grid, and how far they have risen */
     grow: 1,
     fold: 1,
@@ -116,7 +142,7 @@ const foldRanges = [el<HTMLInputElement>("rooffold"), el<HTMLInputElement>("dual
 const roofLinesChk = el<HTMLInputElement>("rooflines");
 const regionsChk = el<HTMLInputElement>("regions");
 const riseSel = el<HTMLSelectElement>("rise");
-const familiesSel = el<HTMLSelectElement>("families");
+const roofPaintSel = el<HTMLSelectElement>("roofpaint");
 const sharpRange = el<HTMLInputElement>("sharp");
 const edgesChk = el<HTMLInputElement>("edges");
 const creasesChk = el<HTMLInputElement>("creases");
@@ -143,7 +169,7 @@ const colorOf = (k: DualKind): string =>
     (k === "pentagon" && dual!.terraces > 2 ? undefined : MIDDLE[k]) ??
     tileFill("groups", paletteSel.value, false, GROUP[k]!, true);
 
-/** On a heptagrid no face has a name, so color says how many sides, and green says bent. */
+/** Off the pentagrid no face has a name, so color says how many sides, and green says bent. */
 const FLAT7 = ["#f2f0ea", "#e2da86", "#9a97d6", "#e8b08f", "#8fb8de", "#d98fa6"];
 const BENT7 = ["#d3e4de", "#b7d3cb", "#8fbcb0", "#649c8f", "#437a6e", "#2b5a50"];
 const heptaColor = (f: DualFace): string => {
@@ -153,6 +179,9 @@ const heptaColor = (f: DualFace): string => {
 
 /** the rhomb roof's gray */
 const GRAY = new THREE.Color(0x8d93a5);
+
+/** The Zonohedra page's colors, by how many families apart a rhomb's two gridlines are. */
+const SHAPE = ["", "#e3c27e", "#8cb4d8", "#cd9163"];
 
 /**
  * A rhomb's color from the two gridlines that cross in it: an equal mix of theirs, brought
@@ -205,7 +234,8 @@ function take(): void {
     const gamma = set.values();
     const d = pentaPatch({
         gamma, radius, flip: set.getHeightFlip(),
-        rise: N === 5 ? undefined : riseSel.value === "high" ? RISES.high : RISES.low,
+        rise: N === 7 ? (riseSel.value === "high" ? RISES.high : RISES.low) : undefined,
+        climbs: N === 4 && riseSel.value === "level" ? LEVEL4 : undefined,
     });
     if (!d) { held = "no rhombs here"; return; }
     if (d.singular) {
@@ -245,7 +275,7 @@ const films = new Map<string, Film>();
 const cuts = (): number => (radius <= 8 ? 12 : radius <= 14 ? 8 : radius <= 24 ? 5 : 3);
 
 function filmOf(f: DualFace, D: DualRoof): Film {
-    const n = cuts(), k = `${f.key}|${n}|${roof!.step}`;
+    const n = cuts(), k = `${f.key}|${n}|${riseSel.value}`;
     let film = films.get(k);
     if (!film) {
         const back = f.order.map((_, i) => f.order.indexOf(i));
@@ -399,7 +429,8 @@ function poolBalls(d: PentaRoof, D: DualRoof, G: Growth): void {
     const vids = new Set(d.faces.flatMap((f) => f.vids));
     for (const v of vids) {
         const i = d.indexAt(v);
-        const color = set[(i - 1) % set.length];
+        // four families have no lowest index, and the colors go round again both ways
+        const color = set[(((i - 1) % set.length) + set.length) % set.length];
         const mark = mode === "numbered" ? String(i) : mode === "lettered" ? letter.get(v) ?? "" : "";
         const k = `${color}${mark}`;
         const rack = racks.get(k);
@@ -504,7 +535,7 @@ function summarize(): void {
     say("n-dual-grow", [stage, regionsChk.checked && "K-regions"]);
     say("n-roof-faces", [
         roofOn && opaque(roofRange),
-        roofOn && (Number(roofColorRange.value) ? `${pct(roofColorRange)} color` : "gray"),
+        roofOn && (Number(roofColorRange.value) ? `${pct(roofColorRange)} color${roofPaintSel.value === "shape" ? " by shape" : ""}` : "gray"),
         roofIsoChk.checked && "isoglosses",
     ]);
     say("n-roof-edges", [heavy === 1 ? "hairline" : heavy > 1 && `${heavy} pixels`]);
@@ -662,7 +693,9 @@ function draw(): void {
         g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
         const depth = Number(roofColorRange.value), hue: number[] = [];
         for (const f of roof.faces) {
-            const c = rhombColor(f.pair, depth);
+            const c = roofPaintSel.value === "shape"
+                ? GRAY.clone().lerp(new THREE.Color(SHAPE[roof!.shape[f.id]]), depth)
+                : rhombColor(f.pair, depth);
             for (let i = 0; i < per; i++) hue.push(c.r, c.g, c.b);
         }
         g.setAttribute("color", new THREE.Float32BufferAttribute(hue, 3));
@@ -716,7 +749,7 @@ function report(): void {
     statusEl.textContent =
         (held ? `Holding the last patch: ${held}. ` : "") +
         `${roof.faces.length} rhombi → ${dual.faces.length} dual faces, ${dual.edges.length} sides, ` +
-        `${dual.creases.length} creases · γ = (${g}) · Σγ = ${Number(shown.reduce((a, b) => a + b, 0).toFixed(4))}${N === 5 && penroseSum(shown) === null ? ", not Penrose" : ""} · ${dual.terraces} terrace${dual.terraces === 1 ? "" : "s"} · ${took.toFixed(0)} ms`;
+        `${dual.creases.length} creases · γ = (${g}) · Σγ = ${Number(shown.reduce((a, b) => a + b, 0).toFixed(4))}${N === 5 && penroseSum(shown) === null ? ", not Penrose" : ""}${N === 4 ? "" : ` · ${dual.terraces} terrace${dual.terraces === 1 ? "" : "s"}`} · ${took.toFixed(0)} ms`;
     statusEl.classList.toggle("held", held !== "");
 }
 
@@ -730,7 +763,7 @@ const reach = (): number => {
 
 function rebuild(reframe = false): void {
     take();
-    titleEl.textContent = `${name} · radius ${radius}`;
+    titleEl.innerHTML = `${called(name in NOTATION || [...PATCHES, ...ANTI].some(([, l]) => l === name) ? name : "by dial")} · radius ${radius}`;
     draw();
     report();
     if (reframe) rv.frame(reach() * 1.15);
@@ -783,23 +816,36 @@ set.onChange(() => {
 for (const [host, list] of [["patches", PATCHES], ["anti", ANTI]] as const) for (const [title, label, gamma] of list) {
     const b = document.createElement("button");
     b.type = "button";
-    b.textContent = label;
+    b.innerHTML = called(label);
     b.addEventListener("click", () => { setGamma(gamma); panel.setTitle(title); });
     el<HTMLElement>(host).appendChild(b);
 }
 
 // ── controls ──────────────────────────────────────────────────────
 
-familiesSel.selectedIndex = N === 7 ? 1 : 0;
-familiesSel.addEventListener("input", () => { location.search = familiesSel.value === "7" ? "?n=7" : ""; });
+for (const a of Array.from(document.querySelectorAll<HTMLAnchorElement>("#grids a"))) {
+    if (a.dataset.grid === String(N)) a.setAttribute("aria-current", "true");
+}
+// one page, and the words and the menu follow the grid
+for (const p of Array.from(document.querySelectorAll<HTMLElement>("[data-n]"))) p.hidden = !p.dataset.n!.includes(String(N));
+if (N === 7) {
+    document.querySelector('nav a[aria-current="page"]')?.removeAttribute("aria-current");
+    document.querySelector('nav a[href$="?n=7"]')?.setAttribute("aria-current", "page");
+}
+if (N !== 5) document.title = `${N === 7 ? "Heptagrid" : "Tetragrid"} Roof — Wieringa Roof`;
+riseSel.replaceChildren(...RISE_MENU[N].map(([v, label]) => new Option(label, v)));
 riseSel.value = prefs.rise;
 if (!riseSel.value) riseSel.value = DEFAULTS.rise;
 riseSel.addEventListener("input", () => rebuild());
-if (N === 7) {
+roofPaintSel.value = prefs.roofPaint;
+if (!roofPaintSel.value) roofPaintSel.value = DEFAULTS.roofPaint;
+roofPaintSel.addEventListener("input", draw);
+if (N !== 5) {
     // the vertex letters and the rhomb-group palettes are the pentagrid's
     roofBallsSel.querySelector('option[value="lettered"]')?.remove();
     paletteSel.closest("label")!.hidden = true;
     document.querySelector("#anti .cap")!.textContent = "Half-way sums";
+    el<HTMLElement>("anti").hidden = ANTI.length === 0;
 } else riseSel.closest("label")!.hidden = true;
 
 prefs.palette = paletteOptions(paletteSel, "groups", prefs.palette);
@@ -845,6 +891,7 @@ function persist(): void {
         name,
         radius,
         rise: riseSel.value,
+        roofPaint: roofPaintSel.value,
         grow: Number(growRanges[0].value),
         fold: Number(foldRanges[0].value),
         roofLines: roofLinesChk.checked,
