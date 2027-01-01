@@ -370,3 +370,16 @@ The seven generators span a **polar zonohedron**: 42 rhombs in six rings of seve
 
 Next here: whether any dual faces deserve names. To make all the normals meet, the faces
 have to stop being rhombs: 42 kites round a sphere are possible, and not looked at yet.
+
+### Opening a gem, and the heptagrid's slab (2026-12-31)
+
+**A click opens a gem** into its underside and top, with one *reading* between them: rhombs
+that fill the hole. `readings` in `src/gems.ts` puts a plane across each generator and takes
+level slices. Each slice's dual tiles the 2k-gon, and raising it steps over one hexahedron
+at a time, so there are C(k, 3) steps: 1, 4, 10, 20, 35 for three to seven lines. This is one
+path. The decagon has 62 readings in all, and ten are legal Penrose.
+
+**The slab** is on `hexroof.html` (`?n=7`), from `gridLayer` in `src/hexlayer.ts`, checked by
+`tools/slab7.mjs`. Three pieces: under rhomb 1 the 133 gem standing on edge, under rhomb 3
+one with six faces alike, and one under rhomb 2. Volumes for rhombs 3, 1, 2 are 1 : ρ : σ,
+and so are their numbers in the limit: 1 : 1.807 : 2.243 at radius 40. Every wall is rhomb 3.

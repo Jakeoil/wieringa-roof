@@ -17,7 +17,8 @@ import { createRoofView } from "./roofview.js";
 import { metalSky } from "./goldenview.js";
 import { pentaPatch, penroseSum, RISES, LEVEL4 } from "./pentapatch.js";
 import { nthsRise } from "./zonohedra.js";
-import { facets, isCap } from "./gems.js";
+import { facets, isCap, readings } from "./gems.js";
+import type { Gem, Leaf } from "./gems.js";
 import type { PentaRoof } from "./pentapatch.js";
 import { dualRoof } from "./dualroof.js";
 import type { DualFace, DualKind, DualRoof } from "./dualroof.js";
@@ -147,6 +148,7 @@ if (prefs.gamma.length !== N || !prefs.gamma.every(Number.isFinite)) prefs.gamma
 const statusEl = el<HTMLElement>("status");
 const paletteSel = el<HTMLSelectElement>("palette");
 const gemsRange = el<HTMLInputElement>("gems");
+const readingRange = el<HTMLInputElement>("reading");
 const roofRange = el<HTMLInputElement>("roof");
 const dualRange = el<HTMLInputElement>("dual");
 const titleEl = el<HTMLElement>("patchname");
@@ -504,43 +506,125 @@ const gemKinds = (): Array<[string, number]> => {
     return [...by].sort(([a], [b]) => a.length - b.length || a.localeCompare(b));
 };
 
+/** The gems that are open, by name: a click opens one, and another closes it. */
+const open = new Set<string>();
+const split = new Map<string, Leaf[][]>();
+/** A gem's readings, worked out once. Its place is part of the key, since a patch can move. */
+function readingsOf(g: Gem): Leaf[][] {
+    const k = `${nameOfGem(g)}|${g.base.join()}|${g.edges[0][2]}`;
+    let had = split.get(k);
+    if (!had) split.set(k, (had = readings(g)));
+    return had;
+}
+/** the same for one singular point however the patch is trimmed: the corner its families leave */
+const nameOfGem = (g: Gem): string => `${g.families.join()}@${roof!.n[g.rim[0]]!.join()}`;
+/** how far an open gem's top goes up and its underside down, in edges */
+const APART = 0.9;
+/** the gems as drawn, and whose each triangle is, for picking */
+let stones: Array<{ mesh: THREE.Mesh; whose: number[] }> = [];
+
 /**
  * Cut stones: flat facets, a hard shine, and the far side seen through the near one. The
  * far facets are drawn first and brighter, as light comes back up out of a real one.
+ *
+ * An open one is its two halves, drawn apart, with the chosen reading between them in its
+ * true place: the rhombs that would fill the hole and make this an ordinary roof.
  */
 function drawGems(d: PentaRoof, G: Growth, grow: number, rise: number): void {
+    stones = [];
     const solid = Number(gemsRange.value);
     if (!d.gems.length || solid === 0 || grow === 0) return;
-    const pos: number[] = [], col: number[] = [], edge: number[] = [], c = new THREE.Color();
+    const heap = () => ({ pos: [] as number[], col: [] as number[], edge: [] as number[], whose: [] as number[] });
+    const shut = heap(), apart = heap(), c = new THREE.Color();
+    const leafPos: number[] = [], leafCol: number[] = [], leafEdge: number[] = [], leafWhose: number[] = [];
     d.gems.forEach((gem, i) => {
         const at = G.centers[d.faces.length + i];
         c.set(gemColor(gem.kind));
-        for (const f of facets(gem)) {
-            const p = f.map((q): V3 => [at[0] + grow * (q[0] - gem.center[0]), at[1] + grow * (q[1] - gem.center[1]), rise * q[2]]);
+        const put = (q: V3, by = 0): V3 => [at[0] + grow * (q[0] - gem.center[0]), at[1] + grow * (q[1] - gem.center[1]), rise * q[2] + grow * by];
+        let polys: V3[][];
+        if (!open.has(nameOfGem(gem))) polys = facets(gem).map((f) => f.map((q) => put(q)));
+        else {
+            const all = readingsOf(gem), last = all.length - 1;
+            polys = [...all[last].map((t) => t.corners.map((q) => put(q, APART))), ...all[0].map((t) => t.corners.map((q) => put(q, -APART)))];
+            const hue = new THREE.Color();
+            for (const { corners, pair: [a, b] } of all[Math.round(Number(readingRange.value) * last)]) {
+                hue.set(SHAPE[Math.min(b - a, N - b + a)]);
+                const p = corners.map((q) => put(q));
+                for (const k of [0, 1, 2, 0, 2, 3]) { leafPos.push(...p[k]); leafCol.push(hue.r, hue.g, hue.b); }
+                leafWhose.push(i, i);
+                p.forEach((q, k) => leafEdge.push(...q, ...p[(k + 1) % 4]));
+            }
+        }
+        const { pos, col, edge, whose } = open.has(nameOfGem(gem)) ? apart : shut;
+        for (const p of polys) {
+            whose.push(i, i);
             // a flipped roof turns the solid over, and its facets still face out
             for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...p[k]); col.push(c.r, c.g, c.b); }
-            p.forEach((q, k) => { const r = p[(k + 1) % 4]; if (q.join() < r.join()) edge.push(...q, ...r); });
+            p.forEach((q, k) => edge.push(...q, ...p[(k + 1) % 4]));
         }
     });
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-    g.computeVertexNormals();
-    for (const back of [true, false]) {
-        const mesh = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({
-            vertexColors: true, flatShading: true, roughness: 0.06, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.03,
-            envMap: metalSky(), envMapIntensity: back ? 1.5 : 1,
-            side: back ? THREE.BackSide : THREE.FrontSide,
-            transparent: solid < 1, opacity: back ? solid : solid * 0.72 + (solid === 1 ? 0.28 : 0), depthWrite: solid === 1,
-        }));
-        mesh.renderOrder = back ? 3 : 4;
-        rv.add(mesh);
+    for (const { pos, col, edge, whose } of [shut, apart]) {
+        if (!pos.length) continue;
+        // the halves of an open gem are thinner glass, to show what lies between them
+        const clear = pos === apart.pos ? solid * 0.3 : solid;
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+        g.computeVertexNormals();
+        for (const back of [true, false]) {
+            const mesh = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({
+                vertexColors: true, flatShading: true, roughness: 0.06, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.03,
+                envMap: metalSky(), envMapIntensity: back ? 1.5 : 1,
+                side: back ? THREE.BackSide : THREE.FrontSide,
+                transparent: clear < 1, opacity: back ? clear : clear * 0.72 + (clear === 1 ? 0.28 : 0), depthWrite: clear === 1,
+            }));
+            mesh.renderOrder = back ? 3 : 4;
+            rv.add(mesh);
+            stones.push({ mesh, whose });
+        }
+        const lg = new LineSegmentsGeometry();
+        lg.setPositions(edge);
+        const net = new LineSegments2(lg, new LineMaterial({ color: 0xffffff, linewidth: 1.6, transparent: true, opacity: 0.85 }));
+        net.renderOrder = 5;
+        rv.add(net);
     }
-    const lg = new LineSegmentsGeometry();
-    lg.setPositions(edge);
-    const net = new LineSegments2(lg, new LineMaterial({ color: 0xffffff, linewidth: 1.6, transparent: true, opacity: 0.85 }));
-    net.renderOrder = 5;
-    rv.add(net);
+    if (leafPos.length) {
+        const lg = new THREE.BufferGeometry();
+        lg.setAttribute("position", new THREE.Float32BufferAttribute(leafPos, 3));
+        lg.setAttribute("color", new THREE.Float32BufferAttribute(leafCol, 3));
+        lg.computeVertexNormals();
+        const mesh = new THREE.Mesh(lg, new THREE.MeshStandardMaterial({
+            vertexColors: true, flatShading: true, roughness: 0.6, metalness: 0.02, side: THREE.DoubleSide,
+            polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+        }));
+        rv.add(mesh);
+        stones.push({ mesh, whose: leafWhose });
+        const line = new LineSegmentsGeometry();
+        line.setPositions(leafEdge);
+        rv.add(new LineSegments2(line, new LineMaterial({ color: 0x2b2e35, linewidth: 1.6 })));
+    }
+}
+
+/** The gem under the pointer, or null. */
+function gemAt(e: PointerEvent): Gem | null {
+    if (!roof || !stones.length) return null;
+    const r = rv.renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), rv.camera);
+    const hit = ray.intersectObjects(stones.map((s) => s.mesh), false)[0];
+    if (!hit) return null;
+    const stone = stones.find((s) => s.mesh === hit.object)!;
+    return roof.gems[stone.whose[hit.faceIndex!]] ?? null;
+}
+
+/** What the open gems are showing. One kind can be counted; of several only the way through. */
+function readingText(): string {
+    const shown = (roof?.gems ?? []).filter((g) => open.has(nameOfGem(g)));
+    const t = Number(readingRange.value), lasts = new Set(shown.map((g) => readingsOf(g).length - 1));
+    if (lasts.size === 1) {
+        const last = [...lasts][0], at = Math.round(t * last);
+        return at === 0 ? "underside" : at === last ? "top" : `step ${at} of ${last}`;
+    }
+    return t === 0 ? "underside" : t === 1 ? "top" : `${Math.round(t * 100)}%`;
 }
 
 /** The Exceptional page's sizes, so a stick is a stick on both. */
@@ -608,7 +692,12 @@ function summarize(): void {
     const stage = g === 0 ? "on the grid" : g === 1 && f === 1 ? "full" : `${pct(growRanges[0])}, ${f === 0 ? "flat" : `${pct(foldRanges[0])} folded`}`;
     const found = gemKinds();
     el<HTMLElement>("s-gems").hidden = found.length === 0;
-    say("n-gems", [Number(gemsRange.value) > 0 && opaque(gemsRange)]);
+    const opened = (roof?.gems ?? []).filter((x) => open.has(nameOfGem(x))).length;
+    say("n-gems", [Number(gemsRange.value) > 0 && opaque(gemsRange), opened > 0 && `${opened} open`]);
+    el<HTMLElement>("readingrow").hidden = opened === 0;
+    el<HTMLElement>("gemhint").hidden = opened > 0;
+    el<HTMLElement>("readingout").textContent = opened ? readingText() : "";
+    el<HTMLButtonElement>("openall").textContent = opened ? "Close all" : "Open all";
     el<HTMLElement>("gemlist").innerHTML = found.map(([k, m]) => `<span><i style="background:${gemColor(k)}"></i>${m} × ${k}</span>`).join("");
     say("n-roof-grow", [stage, roofLinesChk.checked && "gridlines"]);
     say("n-dual-grow", [stage, regionsChk.checked && "K-regions"]);
@@ -965,6 +1054,29 @@ for (const [sel, v, home] of [
     sel.value = v;
     if (!sel.value) sel.value = home;
     sel.addEventListener("input", draw);
+}
+readingRange.addEventListener("input", draw);
+el<HTMLButtonElement>("openall").addEventListener("click", () => {
+    const any = (roof?.gems ?? []).some((g) => open.has(nameOfGem(g)));
+    open.clear();
+    if (!any) for (const g of roof?.gems ?? []) open.add(nameOfGem(g));
+    draw();
+});
+{
+    // a click is a press that goes nowhere; anything longer is the view being turned
+    const canvas = rv.renderer.domElement;
+    let from: [number, number] | null = null;
+    canvas.addEventListener("pointerdown", (e) => { from = e.button === 0 ? [e.clientX, e.clientY] : null; });
+    canvas.addEventListener("pointerup", (e) => {
+        const still = from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 5;
+        from = null;
+        const g = still ? gemAt(e) : null;
+        if (!g) return;
+        const k = nameOfGem(g);
+        if (!open.delete(k)) open.add(k);
+        draw();
+    });
+    canvas.addEventListener("pointermove", (e) => { if (!e.buttons) canvas.style.cursor = gemAt(e) ? "pointer" : ""; });
 }
 radiusBox.value = String(radius);
 radiusBox.addEventListener("change", () => setRadius(Number(radiusBox.value)));

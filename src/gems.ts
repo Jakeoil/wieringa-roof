@@ -51,3 +51,43 @@ export function facets(gem: Gem): V3[][] {
     }
     return out;
 }
+
+/** One rhomb of a reading, and the two families it lies between. */
+export interface Leaf { corners: V3[]; pair: [number, number] }
+
+/** Where each plane stands when a gem is taken apart: any numbers in general position will do. */
+const STAND = [0.31, -0.25, 0.2, -0.13, -0.06, 0.14, -0.19];
+
+/**
+ * Ways for a roof to cross a gem, from its underside to its top, one hexahedron at a time.
+ *
+ * Put a plane across each generator. Every level slice of those planes is a set of k lines,
+ * and its dual tiles the 2k-gon. Raise the slice and the tiling changes only where three
+ * lines pass through one point, when it steps over one hexahedron. So there are C(k, 3)
+ * steps, and a k-line gem comes apart into that many pieces. Three lines have just the two
+ * readings; a bigger gem has more than these, and this is one path through them.
+ */
+export function readings(gem: Gem): Leaf[][] {
+    const { edges: E, families, base } = gem, k = E.length, c = STAND;
+    const x = (a: V3, b: V3): number => a[0] * b[1] - a[1] * b[0];
+    const events: number[] = [];
+    for (let i = 0; i < k; i++) for (let j = i + 1; j < k; j++) for (let l = j + 1; l < k; l++) {
+        const w = [x(E[j], E[l]), x(E[l], E[i]), x(E[i], E[j])];
+        events.push(-(w[0] * c[i] + w[1] * c[j] + w[2] * c[l]) / (w[0] * E[i][2] + w[1] * E[j][2] + w[2] * E[l][2]));
+    }
+    events.sort((a, b) => a - b);
+    const levels = [events[0] - 1, ...events.slice(1).map((e, i) => (e + events[i]) / 2), events[events.length - 1] + 1];
+    const all = levels.map((z) => {
+        const out: Leaf[] = [], at = E.map((e, i) => c[i] + z * e[2]);
+        for (let i = 0; i < k; i++) for (let j = i + 1; j < k; j++) {
+            const D = x(E[i], E[j]), p = (-at[i] * E[j][1] + at[j] * E[i][1]) / D, q = (at[i] * E[j][0] - at[j] * E[i][0]) / D;
+            const o: V3 = [...base];
+            E.forEach((e, l) => { if (l !== i && l !== j && p * e[0] + q * e[1] + at[l] > 0) for (let r = 0; r < 3; r++) o[r] += e[r]; });
+            const go = (...v: V3[]): V3 => [0, 1, 2].map((r) => v.reduce((s, e) => s + e[r], o[r])) as V3;
+            out.push({ corners: [o, go(E[i]), go(E[i], E[j]), go(E[j])], pair: [families[i], families[j]] });
+        }
+        return out;
+    });
+    const height = (r: Leaf[]): number => r.reduce((s, t) => s + (t.corners[0][2] + t.corners[2][2]) * Math.abs(x(E[families.indexOf(t.pair[0])], E[families.indexOf(t.pair[1])])), 0);
+    return height(all[0]) <= height(all[all.length - 1]) ? all : all.reverse();
+}

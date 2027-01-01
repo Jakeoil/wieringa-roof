@@ -38,6 +38,7 @@
         border-radius: 8px; overflow: hidden; background: #f4f1e8; }
     #view canvas { display: block; width: 100%; height: 100%; cursor: grab; }
     #view canvas:active { cursor: grabbing; }
+    [data-n][hidden] { display: none !important; }
     #status { display: block; margin: 10px 0 0; line-height: 1.5; }
 </style>
 </head>
@@ -68,7 +69,12 @@
 <div class="wrap">
 
 <h1>Hexahedra</h1>
-<p class="lede">
+<p class="lede" data-n="7" hidden>
+    The heptagrid's roof as a solid slab. Under every rhomb hangs one hexahedron, straight
+    down, as on the pentagrid. There are three kinds in place of two, and their volumes are
+    1, ρ and σ.
+</p>
+<p class="lede" data-n="5">
     The roof as a solid slab rather than a surface. Under every rhomb hangs exactly one
     golden hexahedron — acute beneath the thick, obtuse beneath the thin, straight down,
     with nothing to choose. The cells carry their own upper and lower surfaces, so the
@@ -81,13 +87,18 @@
     <!-- Patch line and rendering line come from `src/bars.ts`, the same two the 3D
          page and the Workbench carry. Slab is not a choice here: this page *is* the
          hexahedra layer. -->
-    <span id="patchbar" style="display:contents"></span>
+    <label>Grid <select id="grid"><option value="5">pentagrid</option><option value="7">heptagrid</option></select></label>
+    <span id="patchbar" style="display:contents" data-n="5"></span>
+    <label data-n="7" hidden title="All seven offsets the same fraction">Patch <select id="patch7">
+        <option value="1">P₇(1/7)</option><option value="2">P₇(2/7)</option><option value="3">P₇(3/7)</option></select></label>
+    <label data-n="7" hidden title="In rhomb edges">Radius <input type="number" id="radius7" min="1" max="20" step="1" value="6"></label>
+    <span class="checks" data-n="7" hidden><label><input type="checkbox" id="tails7"> tails</label></span>
     <span class="checks">
         <button id="reset" title="Forget saved settings and start again from the defaults">Reset</button>
     </span>
 </div>
 
-<div class="bar">
+<div class="bar" data-n="5">
     <span class="grp">Rendering</span>
     <span id="renderbar" style="display:contents"></span>
 </div>
@@ -99,7 +110,12 @@
         <option value="transparent">Transparent</option>
         <option value="invisible">Invisible</option>
     </select></label>
-    <label>Show <select id="cellshow">
+    <label data-n="7" hidden title="Each piece in its rhomb's color, or each face by which rhomb it is">Color <select id="color7">
+        <option value="piece">by piece</option><option value="face">by rhomb, walls too</option></select></label>
+    <label data-n="7" hidden>Show <select id="show7">
+        <option value="all">All three</option><option value="1">Under yellow</option>
+        <option value="2">Under blue</option><option value="3">Under orange</option></select></label>
+    <label data-n="5">Show <select id="cellshow">
         <option value="both">Both</option>
         <option value="acute">Acute only</option>
         <option value="obtuse">Obtuse only</option>
@@ -118,7 +134,7 @@
     </span>
 </div>
 
-<details class="fold" id="roofpanel">
+<details class="fold" id="roofpanel" data-n="5">
     <summary>Roof <span class="state" id="roofstate"></span></summary>
     <div class="bar">
         <label>Roof <select id="roofmode">
@@ -141,6 +157,38 @@
 <details id="help">
     <summary>How it works <span class="mono" id="buildtag" style="font-weight:400;color:#888"></span></summary>
     <div class="helpbody">
+
+<div data-n="7" hidden>
+<p>
+    <strong>The same slab, three pieces.</strong> The roof drops by one rhomb edge, as it
+    does on the pentagrid, and a hexahedron fills the space under each rhomb. The rise is
+    the heptagrid's own, ρ/2√(1+ρ). <a href="./zonohedra.html" draggable="false">Zonohedra</a>
+    says where it comes from.
+</p>
+<p>
+    <strong>The walls are orange rhombs.</strong> At that rise every wall is the same shape
+    as the roof's third rhomb, so the slab uses no rhomb the roof does not have. Choose
+    <em>by rhomb, walls too</em> and shrink the pieces to see it. The pentagrid does the
+    same with its golden rhomb.
+</p>
+<table>
+    <thead><tr><th>Under</th><th>Its faces</th><th>Volume</th><th></th></tr></thead>
+    <tbody>
+        <tr><td>yellow</td><td>2 yellow, 4 orange</td><td>ρ</td><td>the 133 gem, standing on edge</td></tr>
+        <tr><td>blue</td><td>2 blue, 4 orange</td><td>σ</td><td></td></tr>
+        <tr><td>orange</td><td>6 orange</td><td>1</td><td>all six faces alike</td></tr>
+    </tbody>
+</table>
+<p>
+    <strong>How many of each?</strong> In a large patch the numbers of orange, yellow and
+    blue settle toward the same ratio, 1 to ρ to σ. On the pentagrid both ratios are 1 to φ.
+</p>
+<p>
+    <em>Rim</em> colors each wall by its gridline, as on the pentagrid. The
+    <a href="./dualroof.html?n=7" draggable="false">Heptagrid</a> page has the roof itself.
+</p>
+</div>
+<div data-n="5">
 
 <p>
     <strong>The change of primitive.</strong> At the surface the roof is golden rhombs —
@@ -275,6 +323,7 @@
     and below it, and the <a href="./rhombohedra.html" draggable="false">Cage</a> for
     where these two shapes come from.
 </p>
+</div>
 
     </div>
 </details>

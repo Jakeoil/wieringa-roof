@@ -26,6 +26,7 @@
 
 import { allRhombs, vertexMap, roundKey, computeLift, pos3D, E5, pairColor } from "./geometry.js";
 import type { V3 } from "./geometry.js";
+import type { PentaRoof } from "./pentapatch.js";
 
 /** Which of a rhomb's two axes does this edge run along? An edge is ±E_j or ±E_k. */
 function axisOf(d: V3, j: number, k: number): number {
@@ -54,6 +55,8 @@ export interface HexCell {
     rhomb: number;
     /** the two lifting axes of that rhomb; the third edge is always `EZ` */
     pair: [number, number];
+    /** how many families apart those are: 1 thick, 2 thin; on a heptagrid 1, 2 or 3 */
+    shape: number;
     /**
      * Kowalewski five, one per face, in the order of `faces`. The layer's axes are
      * exactly `A6`, so this is the *same* coloring the triacontahedron wears — the same
@@ -143,6 +146,7 @@ export function hexLayer(): HexLayer {
         cells.push({
             rhomb: r.id,
             pair: [j, k],
+            shape: r.thick ? 1 : 2,
             center,
             e,
             corners,
@@ -155,4 +159,34 @@ export function hexLayer(): HexLayer {
         });
     }
     return { cells, acute, obtuse: cells.length - acute, floor };
+}
+
+/**
+ * The same layer under a heptagrid's roof: three pieces in place of two.
+ *
+ * The vertical edge is one rhomb edge, as on the pentagrid. At the heptagrid's own rise the
+ * walls are then the roof's third rhomb, so the piece under that one has six faces alike.
+ */
+export function gridLayer(d: PentaRoof): HexLayer {
+    const cells = d.faces.map((f): HexCell => {
+        const top = f.vids.map((v): V3 => [...d.P[v]!]);
+        const bottom = top.map(([x, y, z]): V3 => [x, y, z - 1]);
+        const edge = (a: V3, b: V3): V3 => [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        // both taken upward, as the generators are, so that the three dots say acute or obtuse
+        const up = (v: V3): V3 => (v[2] < 0 ? [-v[0], -v[1], -v[2]] : v);
+        const e: [V3, V3, V3] = [up(edge(top[0], top[1])), up(edge(top[0], top[3])), [0, 0, 1]];
+        const wallAxis = [0, 1, 2, 3].map((i) => f.dirs[i % 2]);
+        return {
+            rhomb: f.id, pair: f.pair, shape: d.shape[f.id],
+            colors: [f.pair[0], f.pair[0], ...wallAxis], wallAxis,
+            index: f.vids.map((v) => d.indexAt(v)),
+            center: [(top[0][0] + top[2][0]) / 2, (top[0][1] + top[2][1]) / 2, (top[0][2] + top[2][2]) / 2 - 0.5],
+            e, corners: [...top, ...bottom],
+            faces: [top, bottom, ...top.map((a, i) => [a, top[(i + 1) % 4], bottom[(i + 1) % 4], bottom[i]])],
+            acute: e[0][0] * e[1][0] + e[0][1] * e[1][1] + e[0][2] * e[1][2] > 0,
+            volume: Math.abs(det3(e)),
+        };
+    });
+    const acute = cells.filter((c) => c.acute).length;
+    return { cells, acute, obtuse: cells.length - acute, floor: cells.map((c) => c.faces[1]) };
 }

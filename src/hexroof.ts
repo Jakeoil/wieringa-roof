@@ -24,7 +24,9 @@ import { createRoofView, shadeColor, roofFill, PLAIN_COLOR } from "./roofview.js
 import type { FillInfo } from "./roofview.js";
 import { schemeOptions } from "./schemes.js";
 import { buildPatchLine, buildRenderLine } from "./bars.js";
-import { hexLayer } from "./hexlayer.js";
+import { hexLayer, gridLayer } from "./hexlayer.js";
+import { pentaPatch } from "./pentapatch.js";
+import type { PentaRoof } from "./pentapatch.js";
 import type { HexLayer, HexCell } from "./hexlayer.js";
 import type { V3 } from "./geometry.js";
 
@@ -34,6 +36,12 @@ const el = <T extends HTMLElement>(id: string): T => {
     return found as T;
 };
 const view = el<HTMLDivElement>("view");
+const gridSel = el<HTMLSelectElement>("grid");
+const patch7Sel = el<HTMLSelectElement>("patch7");
+const radius7 = el<HTMLInputElement>("radius7");
+const tails7 = el<HTMLInputElement>("tails7");
+const color7Sel = el<HTMLSelectElement>("color7");
+const show7Sel = el<HTMLSelectElement>("show7");
 const cellSel = el<HTMLSelectElement>("cellmode");
 const cellShowSel = el<HTMLSelectElement>("cellshow");
 const rimSel = el<HTMLSelectElement>("rim");
@@ -58,6 +66,7 @@ const PREF_DEFAULTS = {
     tops: true, floors: true, edges: true, shade: false, isogloss: false,
     roofmode: "invisible", roofcolor: "groups", flat: false,
     roofedges: true, roofiso: false, roofopen: false,
+    grid: "5", patch7: "1", radius7: 6, tails7: false, color7: "piece", show7: "all",
 };
 const prefs = loadPrefs(PREFS_KEY, PREF_DEFAULTS);
 const rv = createRoofView(view, 0xf4f1e8);
@@ -75,11 +84,28 @@ const fillInfo = (c: HexCell): FillInfo => ({
 const ACUTE = new THREE.Color(0xd98d3a);
 const OBTUSE = new THREE.Color(0x4a7fb5);
 const FIVE = FIVE_COLORS.map((h) => new THREE.Color(h));
+/** the seven gridline colors the Heptagrid page uses */
+const SEVEN = [...FIVE, new THREE.Color("#2aa7a5"), new THREE.Color("#d977ae")];
+/** the Zonohedra page's colors for the heptagrid's rhombs, by shape */
+const SHAPE = ["#000000", "#e3c27e", "#8cb4d8", "#cd9163"].map((h) => new THREE.Color(h));
+const onSeven = (): boolean => gridSel.value === "7";
 const FLOOR_TINT = 0.72; // floors sit a shade back, so up and down read apart
 
 let edgeMats: LineMaterial[] = [];
 let patchKey = "";
 let layerCache: HexLayer | null = null;
+let seven: { key: string; roof: PentaRoof; layer: HexLayer } | null = null;
+
+/** The heptagrid's roof and layer. Built upright, since the page turns things over itself. */
+function sevenPatch(): { roof: PentaRoof; layer: HexLayer } {
+    const radius = Math.min(20, Math.max(1, Math.round(Number(radius7.value)) || PREF_DEFAULTS.radius7));
+    const key = `${patch7Sel.value}|${radius}`;
+    if (seven?.key !== key) {
+        const roof = pentaPatch({ gamma: Array<number>(7).fill(Number(patch7Sel.value) / 7), radius })!;
+        seven = { key, roof, layer: gridLayer(roof) };
+    }
+    return seven;
+}
 
 // Every generation is offered and the ones that would not hold up are ghosted, rather
 // than the list being cut to a length that suits the largest patch. Pe5 generation 6 is
@@ -151,17 +177,22 @@ function build(reframe: boolean): void {
     const t0 = performance.now();
     edgeMats = [];
     shrinkOut.textContent = `${(100 * Number(shrinkInput.value)).toFixed(0)}%`;
-    ensurePatch();
+    const on7 = onSeven();
+    if (!on7) ensurePatch();
 
-    const flip = !patchLine.values.heads;
-    const d = buildRoof(1, flip);
+    const flip = on7 ? tails7.checked : !patchLine.values.heads;
+    let d: RoofData | null;
+    if (on7) {
+        const { roof } = sevenPatch(), [x, y, z] = roof.offset;
+        d = { ...roof, offset: [x, y, flip ? -z : z] };
+    } else d = buildRoof(1, flip);
     if (!d) {
         statusEl.textContent = `${patchLine.values.patch} generation ${patchLine.values.gen}: no rhombi yet — try a later generation.`;
         rv.renderer.render(rv.scene, rv.camera);
         return;
     }
-    if (!layerCache) layerCache = hexLayer();
-    const layer = layerCache;
+    if (!on7 && !layerCache) layerCache = hexLayer();
+    const layer = on7 ? sevenPatch().layer : layerCache!;
 
     // Parity is a pure z-reflection, so the cells stay exactly golden under it — which is
     // why this page offers tails and heads but not the vertical-scale slider of the 3D
@@ -188,7 +219,8 @@ function build(reframe: boolean): void {
     const zLo = Math.min(...layer.cells.flatMap((c) => c.corners.map((p) => p[2] * zsign)));
     const zHi = Math.max(...layer.cells.flatMap((c) => c.corners.map((p) => p[2] * zsign)));
     const span = Math.max(1e-9, zHi - zLo);
-    const shading = renderLine.values.shading !== 0;
+    // the rendering line is the pentagrid's, and hidden on the heptagrid
+    const shading = !on7 && renderLine.values.shading !== 0;
     const tOf = (z: number) => ((z * zsign - zLo) / span - 0.5) * 2;
 
     const cellMode = cellSel.value;
@@ -207,15 +239,15 @@ function build(reframe: boolean): void {
         const seg: number[] = [];
         const iso: number[] = [];
         for (const c of layer.cells) {
-            if (showMode === "acute" && !c.acute) continue;
-            if (showMode === "obtuse" && c.acute) continue;
+            if (on7 ? show7Sel.value !== "all" && show7Sel.value !== String(c.shape)
+                : (showMode === "acute" && !c.acute) || (showMode === "obtuse" && c.acute)) continue;
             drawnCells++;
             // `five` is the one scheme that differs face to face — a cell wears three
             // of the five, opposite faces agreeing — so it is resolved inside the loop.
             // Everything else colors the whole cell, and comes from the same resolver
             // the roof and the flat pages use, so a rhomb and the cell hanging from it
             // are never two different colors.
-            const base = rv2.scheme === "five" ? null
+            const base = on7 ? SHAPE[c.shape] : rv2.scheme === "five" ? null
                 : false ? (c.acute ? ACUTE : OBTUSE)
                 : roofFill(rv2.scheme, rv2.palette, fillInfo(c), rv2.markThin);
             c.faces.forEach((f, fi) => {
@@ -226,7 +258,10 @@ function build(reframe: boolean): void {
                 // of the matching rule: the color says which of the five the edge runs
                 // along, and the rise says which end of it is high.
                 const wall = fi >= 2;
-                const face = wall && rimMode !== "cell"
+                // On the heptagrid the walls are the roof's own third rhomb, and `face` shows it
+                const face = on7
+                    ? wall && rimMode !== "cell" ? SEVEN[c.colors[fi]] : wall && color7Sel.value === "face" ? SHAPE[3] : base!
+                    : wall && rimMode !== "cell"
                     ? FIVE[c.colors[fi]]
                     : rv2.scheme === "five" ? FIVE[c.colors[fi]] : base!;
                 // A floor is the same rhomb as the top; darkening it a little is the only
@@ -257,7 +292,7 @@ function build(reframe: boolean): void {
                     const a = q[i], b = q[(i + 1) % 4];
                     seg.push(a[0], a[1], a[2], b[0], b[1], b[2]);
                 }
-                if (renderLine.values.isoglosses && fi < 2) {
+                if (!on7 && renderLine.values.isoglosses && fi < 2) {
                     contours(f as V3[], c.index, iso, (p) => place(p, c));
                 }
             });
@@ -284,7 +319,7 @@ function build(reframe: boolean): void {
     // point, so it is lifted clear of them along the outward direction — otherwise the
     // two coincident surfaces mottle together and neither reads. Collapsed, it becomes
     // the flat Penrose tiling held as a sheet above the whole model.
-    if (roofSel.value !== "invisible") {
+    if (roofSel.value !== "invisible" && !on7) {
         const lift = 0.006 * zsign;
         const dRoof: RoofData = flatChk.checked
             ? { ...d, k: 0, offset: [d.offset[0], d.offset[1], -(topZ > -Infinity ? topZ : 0) - 0.35] as V3 }
@@ -314,12 +349,20 @@ function build(reframe: boolean): void {
         : `${flatChk.checked ? "flattened, " : ""}${roofSel.value}, ${roofColorSel.options[roofColorSel.selectedIndex]?.textContent?.toLowerCase() ?? ""}`;
 
     if (reframe) {
-        const r = Math.max(Math.sqrt(frameR2), roofSel.value !== "invisible" ? rv.roofRadius() : 0);
+        const r = Math.max(Math.sqrt(frameR2), roofSel.value !== "invisible" && !on7 ? rv.roofRadius() : 0);
         rv.frame((r > 0 ? r : 4) + 1.4);
     }
 
     const vol = layer.cells.reduce((s, c) => s + c.volume, 0);
     const shown = drawnCells === layer.cells.length ? "" : ` · ${drawnCells} shown`;
+    if (on7) {
+        const many = [1, 2, 3].map((k) => layer.cells.filter((c) => c.shape === k));
+        const least = many[2][0]?.volume;
+        statusEl.textContent = `${layer.cells.length} hexahedra, one under each rhomb — ` +
+            many.map((m, i) => `${m.length} ${["yellow", "blue", "orange"][i]}${m.length && least ? ` of volume ${["ρ", "σ", "1"][i]}` : ""}`).join(", ") +
+            ` · in rhomb edges the smallest is ${least?.toFixed(4) ?? "absent"} · slab one rhomb edge thick${shown} · ${Math.round(performance.now() - t0)} ms`;
+        return;
+    }
     statusEl.textContent =
         `${allRhombs.length} rhombi · ${layer.cells.length} hexahedra, one apiece — ` +
         `${layer.acute} acute under the thick, ${layer.obtuse} obtuse under the thin ` +
@@ -381,8 +424,29 @@ roofIsoChk.checked = prefs.roofiso;
 roofPanel.open = !!prefs.roofopen;
 roofPanel.addEventListener("toggle", persist);
 
+/** The words and the controls follow the grid. */
+function dress(): void {
+    for (const e of Array.from(document.querySelectorAll<HTMLElement>("[data-n]"))) e.hidden = e.dataset.n !== gridSel.value;
+}
+const asked = new URLSearchParams(location.search).get("n");
+gridSel.value = asked === "7" || asked === "5" ? asked : prefs.grid;
+if (!gridSel.value) gridSel.value = PREF_DEFAULTS.grid;
+patch7Sel.value = prefs.patch7;
+if (!patch7Sel.value) patch7Sel.value = PREF_DEFAULTS.patch7;
+color7Sel.value = prefs.color7;
+if (!color7Sel.value) color7Sel.value = PREF_DEFAULTS.color7;
+show7Sel.value = prefs.show7;
+if (!show7Sel.value) show7Sel.value = PREF_DEFAULTS.show7;
+radius7.value = String(prefs.radius7);
+tails7.checked = prefs.tails7;
+dress();
+gridSel.addEventListener("change", () => { dress(); rebuild(true); });
+patch7Sel.addEventListener("change", () => rebuild(true));
+radius7.addEventListener("change", () => { rebuild(true); });
+for (const c of [tails7, color7Sel, show7Sel]) c.addEventListener("change", () => rebuild(false));
+
 function rebuild(reframe: boolean): void {
-    if (`${patchLine.values.patch}|${patchLine.values.gen}` !== patchKey) {
+    if (!onSeven() && `${patchLine.values.patch}|${patchLine.values.gen}` !== patchKey) {
         rv.clear();
         statusEl.textContent =
             `building ${patchLine.values.patch} generation ${patchLine.values.gen}…`;
@@ -422,6 +486,8 @@ function persist(): void {
         roofmode: roofSel.value, roofcolor: roofColorSel.value, flat: flatChk.checked,
         roofedges: roofEdgesChk.checked, roofiso: roofIsoChk.checked,
         roofopen: roofPanel.open,
+        grid: gridSel.value, patch7: patch7Sel.value, radius7: Number(radius7.value) || PREF_DEFAULTS.radius7,
+        tails7: tails7.checked, color7: color7Sel.value, show7: show7Sel.value,
     });
 }
 window.addEventListener("beforeunload", persist);

@@ -116,6 +116,8 @@
             <summary>Gems <span id="n-gems"></span></summary>
             <div>
                 <div id="gemlist" title="By the gaps between the lines that meet there"></div>
+                <div class="row"><button id="openall" type="button">Open all</button><span id="gemhint">or click a gem</span></div>
+                <label id="readingrow" class="ends" title="The rhombs that fill an open gem's hole, from its underside to its top, one hexahedron at a time" hidden>Reading <input type="range" id="reading" min="0" max="1" step="0.01" value="0"> <span id="readingout"></span></label>
                 <label title="How solid the gems are. At the left they are gone and the holes show">Opacity <input type="range" id="gems" min="0" max="1" step="0.05"></label>
             </div>
         </details>
@@ -309,6 +311,14 @@
     <strong>green</strong> a peak or a pit. Four lines make a <strong>blue</strong> rhombic
     dodecahedron and five or more a <strong>lavender</strong> stone. In the dual roof the
     middle of a gem is a single corner, where all of its lines cross.
+</p>
+<p>
+    <strong>Click a gem to open it.</strong> Its two halves draw apart, and between them lie
+    rhombs that would fill the hole. <strong>Reading</strong> moves them from the underside
+    to the top. Three lines have only those two, which is why such a hexagon can be turned
+    over. A bigger gem passes through others on the way, stepping over one hexahedron each
+    time: 4 steps for four lines, 10 for five, 35 for seven. That is one path. There are
+    other readings off it, and most of the Decagon's are not legal Penrose tilings.
 </p>
 <p data-n="5">
     The pentagrid has two hexahedra, <strong>113</strong> and <strong>122</strong>, both

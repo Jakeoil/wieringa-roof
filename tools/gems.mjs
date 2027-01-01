@@ -5,7 +5,7 @@
 import { pentaPatch, LEVEL4 } from "../dist/pentapatch.js";
 import { dualRoof } from "../dist/dualroof.js";
 import { growth, strands } from "../dist/growth.js";
-import { facets, isCap } from "../dist/gems.js";
+import { facets, isCap, readings } from "../dist/gems.js";
 
 let bad = 0;
 const fail = (m) => { bad++; if (bad < 25) console.log(`  x ${m}`); };
@@ -40,6 +40,17 @@ for (const [name, gamma] of Object.entries(CASES)) for (const flip of [false, tr
         let above = 0, below = 0;
         for (const f of F) { const N = cross(sub(f[1], f[0]), sub(f[3], f[0])); if (dot(N, sub(f[0], g.center)) <= 0) fail(`${at}: a ${g.kind} facet faces in`); for (const c of corners) if (dot(N, sub(c, f[0])) > 1e-9) fail(`${at}: ${g.kind} is not convex`); const a = flatArea(f); if (a > 0) above += a; else below -= a; }
         if (Math.abs(above - flatArea(rim)) > 1e-9 || Math.abs(below - above) > 1e-9) fail(`${at}: ${g.kind} does not cover its outline twice`);
+        // the readings: from the underside to the top, each a tiling, each step one hexahedron
+        const R = readings(g), want = (k * (k - 1) * (k - 2)) / 6 + 1, sig = (c) => c.map((p) => p.map((x) => (Math.round(x * 1e6) + 0) / 1e6).join()).sort().join("|");
+        const sheets = [-1, 1].map((s) => F.filter((f) => s * flatArea(f) > 0).map(sig).sort().join());
+        if (R.length !== want) fail(`${at}: ${g.kind} has ${R.length} readings, not ${want}`);
+        if (R[0].map((t) => sig(t.corners)).sort().join() !== sheets[0] || R[R.length - 1].map((t) => sig(t.corners)).sort().join() !== sheets[1]) fail(`${at}: ${g.kind} readings do not run from underside to top`);
+        R.forEach((r, i) => {
+            if (Math.abs(r.reduce((s, t) => s + Math.abs(flatArea(t.corners)), 0) - flatArea(rim)) > 1e-9) fail(`${at}: ${g.kind} reading ${i} does not fill the hole`);
+            if (!i) return;
+            const was = new Set(R[i - 1].map((t) => sig(t.corners))), fresh = r.filter((t) => !was.has(sig(t.corners)));
+            if (fresh.length !== 3 || new Set(fresh.flatMap((t) => t.pair)).size !== 3) fail(`${at}: ${g.kind} step ${i} changes ${fresh.length} rhombs`);
+        });
         // inner corners: three index steps apart for a peak or pit, one for a saddle
         if (k === 3 && n % 2) { const inner = corners.filter((c) => !rim.some((p) => len(sub(c, p)) < 1e-9)).map((c) => c[2]); const steps = Math.round((Math.max(...inner) - Math.min(...inner)) / d.step); if (steps !== (isCap(g.kind, n) ? 3 : 1)) fail(`${at}: ${g.kind} inner corners ${steps} apart`); }
     }
